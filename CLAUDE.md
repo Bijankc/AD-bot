@@ -147,7 +147,8 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   `titanMethod=route`. A replay only works when recorded with the same character.
 - **Titan results screen lasts a few seconds** (14 Nov): "Teleporting in N" runs from the moment it shows, and **RETRY
   teleports at once** (nothing can be read after it). The results are found by OCR when the red count is dimmed *or* the light
-  RETRY/LEAVE panels show (`TitanResultPanels`; the dimmed 0 sometimes still read as red and 3 of 9 runs went to the lobby).
+  RETRY/LEAVE panels show (`TitanResultPanels`), and the OCR box is [600,700,900,110] with LEAVE *or* "want to retry": the old
+  box began inside the R of RETRY and read LEAVE as "7L..." on 4 of 7 saved screens (results missed, lobby, ~50 s lost).
   `TitanResults` waits 1.2 s, saves the text and gem number to files, presses RETRY/LEAVE, then OCRs the files (`OcrFile`).
 - **Freeze watch and watchdog** (`watch.ahk`, `tools\watchdog.ahk`, ported from upstream 0.4.0): the game picture unchanged
   3 min restarts Roblox (not while queued in Group Finder); one Tick step over 20 min restarts the bot; the watchdog process

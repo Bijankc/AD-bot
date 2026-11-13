@@ -50,7 +50,7 @@ the fight while it walks**.
 - A route for the **Curse Dimension** exists too. It is experimental and was paused in favour of Giant.
 
 Seen on this PC (14 Nov): Nightmare Hardcore clears in **about 2:10**, S rank, 11 gems a run. It was 4:15 before
-the stop changes. With RETRY's load that is about 18 runs an hour between raids.
+the stop changes. With RETRY's load a run takes about 2:20, so about 20 runs (220 gems) fit between two raids.
 
 `dimension\giant*\log.txt` holds upstream's recorded runs (`titanMethod=replay` in `raid.ini`). A recording only works
 with the character it was made with, so the live route stays the default.

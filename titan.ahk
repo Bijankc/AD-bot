@@ -255,8 +255,10 @@ TitanOver() {
     static resAt := 0
     if (EnemiesSig() = "" || TitanResultPanels()) && A_TickCount - resAt > 700 {
         resAt := A_TickCount
-        txt := OcrRegion([700, 720, 700, 80])
-        if InStr(txt, "RETRY") && InStr(txt, "LEAVE")
+        ; 14.11 01:01: the box began at x 700, inside the R of RETRY; on some backgrounds LEAVE read "7L..." and the results
+        ; went unseen for 20 s (4 of 7 saved result screens failed the old box, all 7 pass this one)
+        txt := OcrRegion([600, 700, 900, 110])
+        if RegExMatch(txt, "i)LEAVE|want\s*to\s*retry")
             return "results"
     }
     ; 13.11 15:36: RETRY 22 s before "the raid is soon", the run failed for 10 min, the Group Finder queue for 15:45 was missed.
