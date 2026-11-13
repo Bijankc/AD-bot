@@ -1267,6 +1267,12 @@ Step() {
     if inFight && !hudSeen && !fightSince && A_TickCount - lastFight >= FIGHT_STICKY
             && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060)
         inFight := false
+    ; 14.11 00:41: the same in another form (fight "began" while queued, loadout 2 and PLAY again). Queued in Group Finder and
+    ; the raid not open yet (the last 10 min of the raid hour; the group teleport comes after the opening, SecOfHour() = 0):
+    ; only the AUTO button is a fight
+    global gfQueuedAt
+    if inFight && !hudSeen && gfQueuedAt && A_TickCount - gfQueuedAt < 900000 && SecOfHour() >= 3000
+        inFight := false
     inFight := inFight || hudSeen
     ; виходимо з Infinity на рейд, а ми вже в лобі (видно PLAY): це не бій. 29.10 22:00 і 23:00 бот після LEAVE
     ; у лобі 12 min тиснув Esc-R-Enter - на меню Esc хибно "бачив" ENEMIES LEFT, "липкий" бій не закінчувався
@@ -1359,6 +1365,15 @@ Step() {
                     RestartRoblox("connection lost", , RESTART_GAP_DC)
                     return
                 }
+            }
+            ; 14.11 00:53: the raid ended and the group teleported to the lobby with no rewards read and no end shot (the
+            ; fight never "ended" on screen). Diagnosis for the next 2 raids: a shot every 6 s from 6:30 into the fight (max 20)
+            static diagRaids := 0, diagShots := 0, diagAt := 0, diagFight := 0
+            if lastEntered = "raid" && (diagRaids < 2 || diagFight = fightSince) && A_TickCount - fightSince > 390000 && A_TickCount - diagAt >= 6000 {
+                if diagFight != fightSince
+                    diagFight := fightSince, diagShots := 0, diagRaids++
+                if diagShots < 20
+                    diagShots++, diagAt := A_TickCount, Screenshot("raid_late" diagShots)
             }
             if !infLootDone && A_TickCount - lastCard >= 1000 {       ; REWARDS panel: gems and tokens
                 lastCard := A_TickCount
@@ -1884,7 +1899,19 @@ Step() {
             return
         }
         if goal != "raid" {                                               ; поза часом рейду у світ рейду не йдемо
+            ; 14.11 00:26: waited here 2.5 min (upstream 0.4.0 fix: close the menu after 30 s and look again)
+            static dimMissAt := 0
+            if !dimMissAt || A_TickCount - dimMissAt > 120000
+                dimMissAt := A_TickCount
             SetStatus("modes menu: DIMENSION not visible, waiting")
+            if A_TickCount - dimMissAt > 30000 {
+                Log("  modes menu: DIMENSION not seen for 30 s - closing the menu")
+                Screenshot("dim_menu")
+                ClickXY(MODES_CLOSE[1], MODES_CLOSE[2])
+                ParkMouse()
+                Sleep 800
+                dimMissAt := 0
+            }
             return
         }
         if MenuLoadoutWrong(1)

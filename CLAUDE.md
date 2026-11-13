@@ -140,10 +140,15 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   count instead of 12 s, from 52 cleared runs (counts settle in a median 0.5-4.9 s). Revert with `titanSteady=12000`.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
   (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 5 ≤1, 6 ≥12, 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
-  (log "..., target <=8"). Legs 11, 12 (boss) keep the steady wait; a target counts only after the stop changed the count. Runs went from 4:15 to 2:53-3:01. Off with `titanFastStops=0`.
+  (log "..., target <=8"). Legs 11-12 (`"boss"`): 1 left and the boss HP unchanged `TITAN_BOSS_IDLE` (4 s) or no bar = move on; a falling HP keeps
+  the stop. Other targets count only after the stop changed the count (not on arrival). Runs went from 4:15 to 2:53-3:01. Off with `titanFastStops=0`.
 - **Author's run replay does not fit this character** (13 Nov 23:25): upstream's `giant3` recording (`titanMethod=replay`)
   ended at 43 s in the canal tunnel with 8 left; the author's skills move the character differently. Kept as an option, default
   `titanMethod=route`. A replay only works when recorded with the same character.
+- **Titan results screen lasts a few seconds** (14 Nov): "Teleporting in N" runs from the moment it shows, and **RETRY
+  teleports at once** (nothing can be read after it). The results are found by OCR when the red count is dimmed *or* the light
+  RETRY/LEAVE panels show (`TitanResultPanels`; the dimmed 0 sometimes still read as red and 3 of 9 runs went to the lobby).
+  `TitanResults` waits 1.2 s, saves the text and gem number to files, presses RETRY/LEAVE, then OCRs the files (`OcrFile`).
 - **Freeze watch and watchdog** (`watch.ahk`, `tools\watchdog.ahk`, ported from upstream 0.4.0): the game picture unchanged
   3 min restarts Roblox (not while queued in Group Finder); one Tick step over 20 min restarts the bot; the watchdog process
   restarts a dead or blocked bot (heartbeat.txt older than 2 min), at most 3 times an hour. F2 / exit write "stopped" so it ends.

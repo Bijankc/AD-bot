@@ -36,8 +36,9 @@ TitanSteadyMs() => titanLeg >= 1 && titanLeg <= TITAN_STEADY_FAST_LEGS && cfg["t
 ; shows its usual end count (held TITAN_TARGET_HOLD ms, no boss bar), waiting out the steady time changes nothing: move on.
 ; ">=12" = the next wave has spawned (only after the previous one is dead); leg 8 ended on 13 in all 62; leg 7 ends 13 (no kill: steady wait), 11 or 10. The boss
 ; legs 11-12 keep the steady wait. raid.ini [raid] titanFastStops=0 turns this off.
-TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 5, "<=1", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5")
+TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 5, "<=1", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5", 11, "boss", 12, "boss")
 TITAN_TARGET_HOLD := 1200
+TITAN_BOSS_IDLE := 4000                           ; legs 11-12: boss HP unchanged this long (or no bar) with 1 left = move on
 TitanAtTarget(t) {
     c := TitanCount()
     if c = "12-13"
@@ -403,7 +404,18 @@ TitanClear(&over, target := "") {
             firstSig := n
         else if n != "" && n != firstSig
             moved := true                             ; the target counts only after this stop changed the count (not on arrival)
-        if target != "" {
+        if target = "boss" {
+            ; legs 11-12: only the boss is left (count 1) and it is usually not in reach yet. Its HP not changing for
+            ; TITAN_BOSS_IDLE = move on toward it; while its HP goes down the stop stays (hpAt is updated below)
+            if !TitanAtTarget("<=1") || TitanBossBar() && A_TickCount - Max(hpAt, t1) < TITAN_BOSS_IDLE
+                tgtAt := 0
+            else if !tgtAt
+                tgtAt := A_TickCount
+            else if A_TickCount - tgtAt >= TITAN_TARGET_HOLD {
+                titanTargetHit := true
+                return true
+            }
+        } else if target != "" {
             if !moved || TitanBossBar() || !TitanAtTarget(target)
                 tgtAt := 0
             else if !tgtAt
@@ -1018,21 +1030,58 @@ TitanBenched() {
     return false
 }
 
+; the results text and gem number are captured before RETRY / LEAVE ends the screen
+TITAN_RES_IMG := A_Temp "\adbot_tres.png"
+TITAN_GEM_IMG := A_Temp "\adbot_tgem.png"
+OcrFile(img, opts) {
+    out := img ".txt", txt := ""
+    OcrCall(img, out, opts)
+    try txt := FileRead(out, "UTF-8")
+    try FileDelete out
+    return txt
+}
+
 ; RETRY keeps farming without the lobby; LEAVE when another mode is due
+; 14.11 00:25: read 2.5 s after it was found, the screen was already "Teleporting"; and RETRY teleports at once (00:33), so
+; nothing can be read after it. So: 1.2 s for the cards, the text and the gem number are captured to files, then RETRY / LEAVE
+; is pressed, then the files are read by OCR.
 TitanResults() {
     global titanArmed
     ParkMouse()
-    Sleep 2500                                         ; rewards are drawn one by one
+    Sleep 1200                                         ; rewards are drawn one by one
     Screenshot("titan_end")
-    txt := RegExReplace(OcrRegion([300, 200, 1320, 520]), "\s+", " ")
+    SaveRegion(TITAN_RES_IMG, 300, 200, 1320, 520)
+    gemImg := FindImg("card_gem.png", &gx, &gy, 850, 390, 1600, 540, "*110 *TransFF00FF")
+    if gemImg {
+        cb := CardRegion(gx, gy)
+        gemImg := SaveRegion(TITAN_GEM_IMG, cb[1], cb[2], cb[3], cb[4]) = 0
+    }
+    global titanRetryCheck := true                    ; RaidSoonSec: a RETRY needs less time than an entry from the lobby
+    try goal := Target()
+    finally titanRetryCheck := false
+    if goal = "titan" {
+        SetStatus("Titan: RETRY")
+        Log("  Titan: pressing RETRY")
+        ClickXY(803, 770)
+        titanArmed := A_TickCount
+    } else {
+        SetStatus("Titan: LEAVE (" goal " is next)")
+        ClickXY(1260, 771)
+    }
+    ParkMouse()
+    txt := RegExReplace(OcrFile(TITAN_RES_IMG, "-Scale 2"), "\s+", " ")
     Log("  Titan results: " txt)
     ; a cleared run shows "Best Time" and the ACCESSORY PITY bar; a failed one (time out, lives gone) only "Damage: N"
     global titanFails, titanBenchUntil, titanCut
     ; 13.11: the gem card (card_gem.png matches it at *110 at 100% and 150%; a failed run has no card, best miss ~1300 px).
-    ; Its white number sits at the card's bottom-left (CardNumber, as for Speed Raid)
+    ; Its white number sits at the card's bottom-left (CardRegion, as for Speed Raid)
     if RegExMatch(txt, "i)Best\s*Time|PITY") {
         Stat("titanCleared")
-        gems := FindImg("card_gem.png", &gx, &gy, 850, 390, 1600, 540, "*110 *TransFF00FF") ? CardNumber(gx, gy) : 0
+        gems := 0
+        if gemImg
+            for opts in ["-White", "-White -Thresh 175"]
+                if gems := CardParse(OcrFile(TITAN_GEM_IMG, opts))
+                    break
         if gems && gems < 200
             Stat("titanGems", gems)
         Log("  Titan: gems " (gems ? gems : "? (card or number not found)") (RegExMatch(txt, "PITY\s*(\d+\s*/\s*\d+)", &pm) ? ", pity " pm[1] : ""))
@@ -1049,18 +1098,5 @@ TitanResults() {
             Log("WARNING: Titan failed " titanFails " runs in a row - farming Infinity instead for " TITAN_BENCH // 60000 " min")
         }
     }
-    global titanRetryCheck := true                    ; RaidSoonSec: a RETRY needs less time than an entry from the lobby
-    try goal := Target()
-    finally titanRetryCheck := false
-    if goal = "titan" {
-        SetStatus("Titan: RETRY")
-        Log("  Titan: pressing RETRY")
-        ClickXY(803, 770)
-        titanArmed := A_TickCount
-    } else {
-        SetStatus("Titan: LEAVE (" goal " is next)")
-        ClickXY(1260, 771)
-    }
-    ParkMouse()
-    Sleep 3000
+    Sleep goal = "titan" ? 300 : 2000
 }

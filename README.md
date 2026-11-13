@@ -31,9 +31,11 @@ Upstream is tuned for a 1920x1080 screen at 100% scale and warns about anything 
 Upstream plays the Giant Dimension by replaying a recorded run. This fork plays it from a built-in route and **watches
 the fight while it walks**.
 
-- The route is cut into legs. After each leg the bot stands and fights until the **ENEMIES LEFT** count stops changing,
-  because the game often spawns the next group late. The count is read from the screen, and an unknown way of drawing a
-  number is read once by OCR and remembered.
+- The route is cut into legs. After each leg the bot stands and fights, watching the **ENEMIES LEFT** count. Each stop
+  knows the count it usually ends with (learned from 62 cleared runs), so it walks on as soon as that count shows instead
+  of waiting to be sure. Stops with no such pattern wait until the count stops changing, because the game often spawns
+  the next group late.
+- Near the boss, the bot keeps fighting only while the boss's HP goes down. If the boss is out of reach, it walks on to it.
 - **Shift Lock** is kept on, so skills that turn the character cannot bend the route.
 - **Hardcore** (3 lives, more rewards): a life is only spent on a reset when enemies are left and none are coming.
   **REVIVE (50 gems) is never clicked.**
@@ -47,7 +49,11 @@ the fight while it walks**.
 - Results screen: rank, time and accessory pity go to the log.
 - A route for the **Curse Dimension** exists too. It is experimental and was paused in favour of Giant.
 
-Seen on this PC: Nightmare Hardcore clears in about 4 to 4.5 minutes, S rank, 11 gems a run.
+Seen on this PC (14 Nov): Nightmare Hardcore clears in **about 2:10**, S rank, 11 gems a run. It was 4:15 before
+the stop changes. With RETRY's load that is about 18 runs an hour between raids.
+
+`dimension\giant*\log.txt` holds upstream's recorded runs (`titanMethod=replay` in `raid.ini`). A recording only works
+with the character it was made with, so the live route stays the default.
 
 ### Raids
 
@@ -71,10 +77,13 @@ Seen on this PC: Nightmare Hardcore clears in about 4 to 4.5 minutes, S rank, 11
   lobby at a safe point in the hour.
 - **Focus:** Roblox stays on top while the bot runs. Otherwise a window in front of it gets the clicks, and Windows blocks
   the bot from taking the focus back.
+- **Frozen picture:** if the game's picture does not change for 3 minutes, Roblox is restarted (not while queued for a raid).
+- **Watchdog** (from upstream 0.4.0): a separate small process restarts the bot if it crashes or hangs, at most 3 times an
+  hour. It stops by itself when you press F2.
 
 ## Upstream features this fork does not have
 
-Upstream 0.4.0 and later add a new interface (HUD 2.0), Safe mode, auto rejoin, Recorder 2.0 and shared runs, Extreme,
+Upstream 0.4.0 and later add a new interface (HUD 2.0), Safe mode, Recorder 2.0 and shared runs, Extreme,
 Halloween and Death Dimensions from recordings, Discord reports and more. See the
 [upstream README](https://github.com/Samogub/AD-bot). If you are on a 1920x1080 screen at 100%, upstream is the better
 choice.
