@@ -95,7 +95,8 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   count as failed; 3 in a row bench Titan for 60 min and Infinity runs instead (`TitanBenched`).
   Cause found the same day: some runs end leg 2 (D) against the wall short of the stairs up to the bridge (leg 1's fight
   pushes the character), and the 8 on the bridge never come. Cleared runs show 13 at leg 3. Now: still 8 after leg 2 = a step
-  W 1200 + D 2500 (rescued the first run it was tried on, 16:10); still 8 at legs 1-4 = a dead run, ended at once with
+  W 1200 + D 2500 (rescued the first run it was tried on, 16:10); still 8 at legs 1-4, or 8+ after leg 4 at all (14 Nov: 11, 11,
+  then 8 for 10 min; cleared runs end leg 4 on 7 or fewer) = a dead run, ended at once with
   Hardcore resets (`TitanEndRun`) and RETRY. A run is also ended when the raid becomes the goal (13 Nov 15:36: RETRY 22 s
   before "raid soon", a 10 min failed run, the Group Finder queue was missed). The watchdog variables live in
   RaidBot.ahk before the `#Include` lines, because ui.ahk calls `Target()` while it loads.

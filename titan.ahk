@@ -542,9 +542,12 @@ TitanOpening(&over) {
                 stuck8++
             else if stopCnt != "?"
                 stuck8 := -99                         ; something moved: a normal run
-            if i = 4 && stuck8 >= 2 {
+            ; 14.11 01:55: leg 1 killed nothing (11, 11, then 8 to the end, 10 min lost): the 11s reset stuck8. Every cleared run
+            ; of 62 ended leg 4 on 7 or fewer, so 8 or more there is a dead run however it got there
+            c4 := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
+            if i = 4 && (stuck8 >= 2 || c4 >= 8) {
                 titanDead := true
-                Log("WARNING: Titan: still 8 left after leg 4 (the bridge group never came) - ending this run")
+                Log("WARNING: Titan: " stopCnt " left after leg 4 (cleared runs have 7 or fewer) - ending this run")
                 Screenshot("titan_dead")
                 return true
             }
