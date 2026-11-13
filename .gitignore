@@ -8,3 +8,5 @@ AD-Bot-report*.zip
 
 device_check.txt
 logs/
+heartbeat.txt
+watchdog_restarts.txt

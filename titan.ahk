@@ -26,11 +26,37 @@ CURSE_LEGS := [["w", 3969, [], 1], ["w", 2610, [[2047, "1"]], 1], ["w", 1610, []
     ["d", 219, [], 0], ["a", 94, [], 1], ["d", 5219, [], 1]]
 TITAN_ROUTES := Map("Giant", TITAN_LEGS, "Curse", CURSE_LEGS)
 TITAN_STEADY := 12000                             ; ENEMIES LEFT unchanged this long = this part is finished
+; 13.11 evening, from 52 cleared Giant runs (stop length - leg walk - 12 s = when the count last changed): legs 1-10 settle in a
+; median 0.5-4.9 s, after 8 s in about 1 stop of 4 runs; legs 11-12 (boss) change late more often. So legs 1-10 wait
+; titanSteady ms (raid.ini [raid], default 8000; 12000 = as before), legs 11+ keep 12 s. About 40 s less per run.
+TITAN_STEADY_FAST_LEGS := 10
+TitanSteadyMs() => titanLeg >= 1 && titanLeg <= TITAN_STEADY_FAST_LEGS && cfg["titanDim"] = "Giant"
+    ? (IsInteger(v := IniRead(INI, "raid", "titanSteady", "8000")) ? Integer(v) : 8000) : TITAN_STEADY
+; 13.11 night, from 62 cleared Nightmare runs: the count each Giant stop ends with ("start->8", "8->2", "2->13" ...). Once a stop
+; shows its usual end count (held TITAN_TARGET_HOLD ms, no boss bar), waiting out the steady time changes nothing: move on.
+; ">=12" = the next wave has spawned (only after the previous one is dead); leg 8 ended on 13 in all 62; leg 7 ends 13 (no kill: steady wait), 11 or 10. The boss
+; legs 11-12 keep the steady wait. raid.ini [raid] titanFastStops=0 turns this off.
+TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 5, "<=1", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5")
+TITAN_TARGET_HOLD := 1200
+TitanAtTarget(t) {
+    c := TitanCount()
+    if c = "12-13"
+        c := 13
+    if !IsInteger(c)
+        return false
+    v := Integer(SubStr(t, 3))
+    return SubStr(t, 1, 2) = "<=" ? c <= v : c >= v
+}
 TITAN_CLEAR_MAX := 45000
 ; EnemiesSig() of each count, from 620 recorded frames (the digits are drawn identically every time; 12 and 13 share a print)
 TITAN_COUNTS := Map("33,17,30,23,14", "0", "15,20,26,24,12", "1", "28,18,29,23,14", "2", "28,17,29,23,13", "3", "26,17,31,24,14", "4",
     "29,18,29,23,13", "5", "33,18,31,24,14", "6", "25,18,30,24,11", "7", "36,17,30,23,14", "8", "33,18,30,24,13", "9",
-    "48,12,35,24,13", "10", "30,15,30,23,12", "11", "44,13,34,24,13", "12-13", "46,13,35,24,13", "15", "49,12,35,24,13", "16", "41,12,34,23,12", "17", "52,12,35,24,13", "18", "61,10,37,23,14", "20", "43,14,33,23,13", "21")
+    "48,12,35,24,13", "10", "30,15,30,23,12", "11", "44,13,34,24,13", "12-13", "46,13,35,24,13", "15", "49,12,35,24,13", "16", "41,12,34,23,12", "17", "52,12,35,24,13", "18", "61,10,37,23,14", "20", "43,14,33,23,13", "21",
+    ; 12.11+ prints (bolder font), learned by OCR in the logs of 12-13.11
+    "38,16,31,24,13", "11", "50,13,35,24,13", "10", "48,14,35,24,14", "12", "48,14,34,24,13", "13",
+    ; single digits: OCR never reads one character, so these were "?" since 12.11 (read by eye from shots, 13.11 night)
+    "29,18,30,24,14", "2", "26,18,30,24,11", "7", "19,21,27,25,13", "1", "27,17,31,24,15", "4",
+    "33,18,31,24,13", "9", "30,18,30,24,13", "5", "31,17,30,23,14", "0", "29,18,29,24,13", "3")
 TITAN_ZERO_WAIT := 7000                           ; 0 left for this long = really finished; 8.11 the next 13 came about 4 s after a 0
 TITAN_BIG_SKILLS := ["e", "r", "z", "x"]           ; assists and fruit powers
 CURSE_GATE_LEG := 29                              ; last stop before the TELEPORT legs: the count must be 0 here (user's run: 0 at this point)
@@ -200,6 +226,17 @@ TitanSteer() {
     return false
 }
 
+; the light panels of RETRY and LEAVE (corners outside the letters; 231-248 on every results shot of 13.11, dark in fights)
+TitanResultPanels() {
+    for p in [[665, 790], [940, 712], [1125, 790], [1420, 712]] {
+        c := Integer(PixelGetColor(p[1], p[2]))
+        r := c >> 16 & 0xFF, g := c >> 8 & 0xFF, b := c & 0xFF
+        if Min(r, g, b) < 215 || Max(r, g, b) - Min(r, g, b) > 20
+            return false
+    }
+    return true
+}
+
 ; "" = still playing, "results" = RETRY / LEAVE, "lobby" = back in the lobby
 TitanOver() {
     static playN := 0, at := 0, hudAt := 0
@@ -212,8 +249,10 @@ TitanOver() {
     } else if A_TickCount - hudAt > 25000
         return "gone"
     ; 8.11: leave.png is Infinity's picture and never matched here. The results screen dims the red count, so it is read only then
+    ; 13.11 23:32: the results were missed (the dimmed 0 still read as red) and the game teleported to the lobby: 75 s lost.
+    ; The results stay only a few seconds ("Teleporting in 3" at the first read), so the light RETRY / LEAVE panels open the read too
     static resAt := 0
-    if EnemiesSig() = "" && A_TickCount - resAt > 1000 {
+    if (EnemiesSig() = "" || TitanResultPanels()) && A_TickCount - resAt > 700 {
         resAt := A_TickCount
         txt := OcrRegion([700, 720, 700, 80])
         if InStr(txt, "RETRY") && InStr(txt, "LEAVE")
@@ -285,6 +324,10 @@ TitanCount() {
         }
         return n
     }
+    if !failAt.Has(sig) {                                       ; once per print: a shot to read it by eye for TITAN_COUNTS
+        Log("  Titan: count print " sig " not known and not read by OCR")
+        Screenshot("count_" StrReplace(sig, ",", "_"))
+    }
     failAt[sig] := A_TickCount
     return "?"
 }
@@ -347,13 +390,29 @@ TitanReset() {
 }
 
 ; stands and uses skill 2 and the assists (they do not move the character, so the route stays true) until the count holds steady
-TitanClear(&over) {
-    sig := "", sameAt := A_TickCount, t1 := A_TickCount, cap := TITAN_CLEAR_MAX, zeroAt := 0
-    while running && A_TickCount - t1 < cap && A_TickCount - sameAt < TITAN_STEADY {
+TitanClear(&over, target := "") {
+    global titanTargetHit
+    sig := "", sameAt := A_TickCount, t1 := A_TickCount, cap := TITAN_CLEAR_MAX, zeroAt := 0, steady := TitanSteadyMs()
+    lastHp := "", hpAt := 0, hpLogged := false, tgtAt := 0, titanTargetHit := false, firstSig := "", moved := false
+    while running && A_TickCount - t1 < cap && A_TickCount - sameAt < steady {
         TitanMouse()
         n := EnemiesSig()
         if n != "" && n != sig
             sig := n, sameAt := A_TickCount
+        if n != "" && firstSig = ""
+            firstSig := n
+        else if n != "" && n != firstSig
+            moved := true                             ; the target counts only after this stop changed the count (not on arrival)
+        if target != "" {
+            if !moved || TitanBossBar() || !TitanAtTarget(target)
+                tgtAt := 0
+            else if !tgtAt
+                tgtAt := A_TickCount
+            else if A_TickCount - tgtAt >= TITAN_TARGET_HOLD {
+                titanTargetHit := true
+                return true
+            }
+        }
         if TITAN_COUNTS.Get(n, "") = "0" {
             if !zeroAt
                 zeroAt := A_TickCount
@@ -370,8 +429,17 @@ TitanClear(&over) {
         over := TitanOver()
         if over != ""
             return false
-        if TitanBossHurt()                            ; its count stays 1, so a steady count says nothing: stay until it is dead
-            sameAt := A_TickCount, cap := 150000
+        ; its count stays 1, so a steady count says nothing: stay until it is dead - but only while its HP goes down.
+        ; 13.11 18:56: legs 11 and 12 stood 155 + 152 s (the 150 s cap) next to a hurt boss; 14 of 50 cleared runs had such a
+        ; long leg 12. HP unchanged 15 s = not in reach: move on (the later legs and TitanRun's boss walk get there)
+        if TitanBossHurt() {
+            if titanBossHp != lastHp
+                lastHp := titanBossHp, hpAt := A_TickCount
+            if A_TickCount - hpAt < 15000
+                sameAt := A_TickCount, cap := 150000
+            else if !hpLogged
+                hpLogged := true, Log("  Titan: boss HP " titanBossHp " unchanged for 15 s - moving on (leg " titanLeg ")")
+        }
         Sleep 350
     }
     return running
@@ -379,12 +447,14 @@ TitanClear(&over) {
 
 ; 8.11: the boss bar appears at leg 5 of 17 and the boss dies around leg 6; the next stage (13 more) follows at the same spot and
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
+titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
+titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
-    global titanBossHit
+    global titanBossHit, titanBossHp
     if !TitanBossBar()
         return false
     if RegExMatch(OcrRegion([880, 182, 220, 32]), "([\d,]+)\s*/\s*([\d,]+)", &m) && m[1] != m[2] {
-        titanBossHit := A_TickCount
+        titanBossHit := A_TickCount, titanBossHp := m[1] "/" m[2]
         return true
     }
     return false
@@ -428,10 +498,11 @@ TitanOpening(&over) {
             continue
         }
         SetStatus("Titan: clearing after leg " i)
-        if !TitanClear(&over)
+        tgt := cfg["titanDim"] = "Giant" && IniRead(INI, "raid", "titanFastStops", "1") = "1" ? TITAN_LEG_TARGET.Get(i, "") : ""
+        if !TitanClear(&over, tgt)
             return false
         prevCnt := stopCnt ?? "", stopCnt := TitanCount()
-        Log("  Titan: leg " i " done, " stopCnt " left (" (A_TickCount - t0) // 1000 " s at this stop)")
+        Log("  Titan: leg " i " done, " stopCnt " left (" (A_TickCount - t0) // 1000 " s at this stop" (titanTargetHit ? ", target " tgt : "") ")")
         for d in TITAN_DIAG_LEGS
             if titanDiag && d = i
                 Screenshot("titan_leg" i)
@@ -680,6 +751,72 @@ TitanWalk(&over) {
 }
 
 ; One run, start to end. fresh = the bot pressed Start or RETRY itself, so the character is at the spawn
+; 13.11 (user: high level, everything is one-shot, only the moves must land where the enemies are): replay of the upstream
+; author's keyboard-only Giant runs (dimension\giant3\log.txt = 43 s, giant = 42 s; Recorder format "sec,kd|ku|kp,vkXXscYYY,
+; char,hold ms"). Played with Shift Lock off and the mouse still, from the spawn camera, as recorded. Whatever is left when the
+; timeline ends is handled by TitanRun's usual clear / boss / reset logic. raid.ini [raid]: titanMethod=replay|route,
+; titanReplay=giant3|giant.
+TitanReplayFile() => A_ScriptDir "\dimension\" IniRead(INI, "raid", "titanReplay", "giant3") "\log.txt"
+TitanUseReplay() => cfg["titanDim"] = "Giant" && IniRead(INI, "raid", "titanMethod", "route") = "replay" && FileExist(TitanReplayFile())
+
+TitanReplay(&over) {
+    ev := []                                          ; [ms, "down"/"up", key]
+    for ln in StrSplit(FileRead(TitanReplayFile(), "UTF-8"), "`n", "`r") {
+        f := StrSplit(ln, ",")
+        if f.Length < 3 || !IsNumber(f[1]) || !RegExMatch(f[3], "^vk[0-9A-Fa-f]{2}sc[0-9A-Fa-f]{3}$")
+            continue
+        ms := Round(f[1] * 1000)
+        if f[2] = "kd"
+            ev.Push([ms, "down", f[3]])
+        else if f[2] = "ku"
+            ev.Push([ms, "up", f[3]])
+        else if f[2] = "kp"
+            ev.Push([ms, "down", f[3]]), ev.Push([ms + (f.Length >= 5 && IsInteger(f[5]) ? Integer(f[5]) : 90), "up", f[3]])
+    }
+    if !ev.Length {
+        Log("  Titan: replay file empty - " TitanReplayFile())
+        return true
+    }
+    ; stable sort by time (a press's "up" may come after later events)
+    n := ev.Length
+    Loop n - 1 {
+        i := A_Index + 1, e := ev[i], j := i - 1
+        while j >= 1 && ev[j][1] > e[1]
+            ev[j + 1] := ev[j], j--
+        ev[j + 1] := e
+    }
+    held := Map()
+    Log("  Titan: replaying " RegExReplace(TitanReplayFile(), ".*\\dimension\\") " (" ev.Length " key events, " Round(ev[ev.Length][1] / 1000, 1) " s)")
+    DllCall("winmm\timeBeginPeriod", "uint", 1)
+    t0 := A_TickCount, lastChk := 0
+    try {
+        for e in ev {
+            while running && A_TickCount - t0 < e[1] {
+                if A_TickCount - lastChk > 1000 {     ; results or lobby mid-replay: stop at once
+                    lastChk := A_TickCount
+                    over := TitanOver()
+                    if over != ""
+                        return false
+                }
+                Sleep 1
+            }
+            if !running
+                return false
+            SendInput "{" e[3] " " e[2] "}"
+            if e[2] = "down"
+                held[e[3]] := 1
+            else if held.Has(e[3])
+                held.Delete(e[3])
+        }
+    } finally {
+        for k in held
+            SendInput "{" k " up}"
+        DllCall("winmm\timeEndPeriod", "uint", 1)
+    }
+    Log("  Titan: replay done at " (A_TickCount - t0) // 1000 " s, " TitanCount() " left" (TitanBossBar() ? ", boss bar up" : ""))
+    return true
+}
+
 TitanRun(fresh) {
     global titanArmed, lastFight, fightSince, infDrop, titanBossHit
     titanBossHit := 0
@@ -693,11 +830,25 @@ TitanRun(fresh) {
     global titanRunsHere := titanRunsHere + 1
     if titanDiag
         Screenshot("titan_start")
-    TitanLock(true)
+    replay := fresh && TitanUseReplay()
+    TitanLock(!replay)                                ; the author's runs were recorded without Shift Lock
     Log("Titan: run begins" (fresh ? "" : " (already in progress - no route)"))
     ReleaseKeys()
     try {
-        if fresh {
+        if replay {
+            SetStatus("Titan: replaying the author's run")
+            ; upstream: the recording starts 2 s after the first enemies show (ENEMIES LEFT), so the moves land where they stand
+            w0 := A_TickCount, n := "?"
+            while running && A_TickCount - w0 < 10000 && !(IsInteger(n := TitanCount()) && n > 0)
+                Sleep 100
+            Log("  Titan: enemies " n " after " (A_TickCount - w0) " ms - replay in 2 s")
+            if !TitanWait(Integer(IniRead(INI, "raid", "titanReplayWait", 2000)), &over) {
+                if over = ""
+                    return
+            } else if !TitanReplay(&over) && over = ""
+                return
+            TitanLock(true)                           ; the fallback below (clear, boss walk, resets) expects Shift Lock
+        } else if fresh {
             SetStatus("Titan: opening route")
             Sleep 800
             if !TitanOpening(&over) && over = ""
@@ -877,6 +1028,15 @@ TitanResults() {
     Log("  Titan results: " txt)
     ; a cleared run shows "Best Time" and the ACCESSORY PITY bar; a failed one (time out, lives gone) only "Damage: N"
     global titanFails, titanBenchUntil, titanCut
+    ; 13.11: the gem card (card_gem.png matches it at *110 at 100% and 150%; a failed run has no card, best miss ~1300 px).
+    ; Its white number sits at the card's bottom-left (CardNumber, as for Speed Raid)
+    if RegExMatch(txt, "i)Best\s*Time|PITY") {
+        Stat("titanCleared")
+        gems := FindImg("card_gem.png", &gx, &gy, 850, 390, 1600, 540, "*110 *TransFF00FF") ? CardNumber(gx, gy) : 0
+        if gems && gems < 200
+            Stat("titanGems", gems)
+        Log("  Titan: gems " (gems ? gems : "? (card or number not found)") (RegExMatch(txt, "PITY\s*(\d+\s*/\s*\d+)", &pm) ? ", pity " pm[1] : ""))
+    }
     if titanCut
         titanCut := false                             ; the bot ended it for the raid
     else if RegExMatch(txt, "i)Best\s*Time|PITY")
@@ -889,7 +1049,9 @@ TitanResults() {
             Log("WARNING: Titan failed " titanFails " runs in a row - farming Infinity instead for " TITAN_BENCH // 60000 " min")
         }
     }
-    goal := Target()
+    global titanRetryCheck := true                    ; RaidSoonSec: a RETRY needs less time than an entry from the lobby
+    try goal := Target()
+    finally titanRetryCheck := false
     if goal = "titan" {
         SetStatus("Titan: RETRY")
         Log("  Titan: pressing RETRY")

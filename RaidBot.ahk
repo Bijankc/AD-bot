@@ -124,10 +124,17 @@ RAID_SOON     := 360                     ; s before infStop: in the lobby, go fo
 ; 13.11: Titan runs were cut at RAID_SOON (16:36 one after 467 s, likely just before its end; 18:36 a RETRY 4 s before it).
 ; The Group Finder queue only takes from about 5 min before the raid opens and LEAVE-to-queued is about 1 min, so a run may
 ; go on until TITAN_CUT_LEAD s before infStop, and a new run (entry or RETRY) starts only if it can end by then.
-TITAN_CUT_LEAD := 120
-TITAN_RUN_EST  := 290                    ; RETRY to results of a cleared Nightmare run (about 20 s load + 4:15-4:30)
+; 14.11 night: with fast stops a run is 2:53-3:01 (RETRY to results about 3:15), and the old 290 s estimate left the bot
+; idle 5-8 min before every raid. LEAVE to queued is about 80 s and the queue takes from about 5 min before the opening, so
+; the cut is 90 s before infStop (real :41:00 here). A RETRY needs TITAN_RETRY_EST; an entry from the lobby (menus, Create,
+; load) TITAN_RUN_EST.
+TITAN_CUT_LEAD  := 90
+TITAN_RUN_EST   := 290                   ; lobby to results (about 75 s of menus and load + the run)
+TITAN_RETRY_EST := 210                   ; RETRY to results
+titanRetryCheck := false                 ; TitanResults is deciding RETRY / LEAVE
 RaidLeft() => MinSec(cfg["infStop"], 57 * 60 + 30) - SecOfHour()   ; s until infStop (negative after it, until the raid opens)
-RaidSoonSec() => cfg["titan"] = "1" && !TitanBenched() ? Max(RAID_SOON, TITAN_RUN_EST + TITAN_CUT_LEAD) : RAID_SOON
+RaidSoonSec() => cfg["titan"] != "1" || TitanBenched() ? RAID_SOON
+    : titanRetryCheck ? TITAN_RETRY_EST + TITAN_CUT_LEAD : Max(RAID_SOON, TITAN_RUN_EST + TITAN_CUT_LEAD)
 RAID_WINDOW   := 10                     ; перші N minилин години пробуємо зайти в рейд (якщо цієї години ще не були; пізніше рейд не створити)
 RESET_EVERY   := 5000                    ; як часто робити Esc-R-Enter, коли виходимо з Infinity
 CREATE_RETRY  := 5000                    ; як часто тиснути Create, поки рейд закритий
@@ -219,7 +226,8 @@ no5Pending   := false    ; портрет змінився після респа
 lastLoadoutWarn := 0     ; коли востаннє писали УВАГА про рейд без loadout 1
 sessStart := 0           ; tick of the bot start (for the session length in the RUN SUMMARY line)
 pickFails := 0, pickFailHour := "", pickMissAt := 0   ; PickRaidByName: misses of this hour's raid (reset in Start)
-sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0)   ; підсумок поточного запуску бота
+sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0
+    , "titanRuns", 0, "titanCleared", 0, "titanGems", 0)   ; підсумок поточного запуску бота
 FIGHT_STICKY := 15000    ; скільки ms після цього ще битися, якщо екран не розпізнано
 hudSeen    := false      ; this tick the game's AUTO button was on screen (= a fight, see FightHud)
 tickNo     := 0          ; Step calls, so a check made twice in one tick counts once (LobbyPlay)
@@ -362,6 +370,7 @@ if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: ли�
 #Include auto_boss.ahk
 #Include rewards.ahk
 #Include titan.ahk
+#Include watch.ahk
 
 ; "start" or "fight" - start without F1. Not right here: the rest of this file (screen points such as AUTO_BTN once lived
 ; below) must run first - 7.11 00:17 a "start" launch called "lobby" 2 s in, mid-fight, the first ticks ran on a half-set bot
@@ -394,7 +403,7 @@ Stat(name, n := 1) {
     today := FormatTime(, "yyyyMMdd")
     if IniRead(INI, "stats", "day", "") != today {
         IniWrite today, INI, "stats", "day"
-        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens"]
+        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens", "titanRuns", "titanGems", "titanCleared"]
             IniWrite 0, INI, "stats", k
     }
     IniWrite IntOr0(IniRead(INI, "stats", name, "0")) + n, INI, "stats", name
@@ -809,6 +818,7 @@ Start() {
     ; поки бот працює, Windows не засинає і не гасить/не блокує екран (інакше бот бачить чорний екран)
     DllCall("SetThreadExecutionState", "uint", 0x80000003)
     SetTimer(Tick, Max(50, Num("interval", 120)))
+    WatchdogStart()                                       ; watch.ahk: restarts the bot if it dies or blocks
 }
 
 Stop() {
@@ -821,8 +831,9 @@ Stop() {
     if was
         Log(SessLogLine())
     sessStart := 0
+    Heartbeat()                                           ; "stopped": the watchdog ends instead of starting the bot again
     DllCall("SetThreadExecutionState", "uint", 0x80000000)
-    try WinSetAlwaysOnTop 0, GAME                         ; Tick keeps Roblox on top only while the bot runs
+    try WinSetAlwaysOnTop 0, GAME                        ; Tick keeps Roblox on top only while the bot runs
     PaintRun()
     SetStatus("stopped")
     Layout()
@@ -833,7 +844,8 @@ SessLogLine() {
     m := sessStart ? (A_TickCount - sessStart) // 60000 : 0
     return "RUN SUMMARY: raid " sess["raids"] " (gems " sess["raidGems"] ", tokens " sess["raidTokens"] ")"
         . ", speed " sess["speedRuns"] " (gems " sess["speedGems"] ", tokens " sess["speedTokens"] ")"
-        . ", Infinity " sess["infRuns"] ", Roblox restarts " sess["restarts"]
+        . ", Infinity " sess["infRuns"] ", Dimension " sess["titanRuns"] " (cleared " sess["titanCleared"] ", gems " sess["titanGems"] ")"
+        . ", Roblox restarts " sess["restarts"]
         . ", session " (m // 60) "h " Format("{:02}", Mod(m, 60)) "m"
 }
 
@@ -853,6 +865,9 @@ LogError(e, mode) {
 
 OnExit(BeforeExit)
 BeforeExit(*) {
+    global running
+    running := false
+    Heartbeat()                                           ; closed on purpose (window X, F3, a new copy): the watchdog must not start it again
     ReleaseKeys()
     OcrServerKill()
     DllCall("SetThreadExecutionState", "uint", 0x80000000)
@@ -951,10 +966,10 @@ WinTitleSafe() {
 
 ; ----------------------- Головний цикл -----------------------
 Tick() {
-    global busy, noGameSince
+    global busy, noGameSince, busySince
     if !running || busy
         return
-    busy := true
+    busy := true, busySince := A_TickCount                ; watch.ahk: one step for 20 min = the bot hung
     try {
         if !WinExist(GAME) {
             if !noGameSince
@@ -984,6 +999,15 @@ Tick() {
         if hungSince {
             Log("  Roblox responds again after " (A_TickCount - hungSince) // 1000 " s")
             hungSince := 0
+        }
+        ; watch.ahk: the same picture for 3 min (a frozen render without "Not Responding"). Not while queued in Group Finder:
+        ; the lobby can stand still there, and a restart would lose the queue
+        global gfQueuedAt
+        if !(gfQueuedAt && A_TickCount - gfQueuedAt < 900000) && (frozen := GameFrozen()) != "" {
+            Log("FREEZE: " frozen)
+            Screenshot("frozen")
+            RestartRoblox(frozen, , 0)
+            return
         }
         GameGeometry()                                    ; the monitor (and its scale) may have changed
         ; 7.11 11:40: the user typed in VS Code over the game - Windows does not let a background program take the foreground,
@@ -1045,7 +1069,7 @@ Tick() {
         }
         Step()
     } finally {
-        busy := false
+        busy := false, busySince := 0
     }
 }
 
@@ -1237,6 +1261,12 @@ Step() {
     ; a PLAY match is a white AOE flash, not the lobby
     global hudSeen := FightHud(), tickNo
     tickNo++
+    ; 13.11 19:40 (100% scale): in the raid world, queued, the pink PLAY diamond matched ENEMIES LEFT in the wide box. The fight
+    ; "began" on that one tick (LobbyPlay needs 3), Titan became the goal, loadout 2 was set and PLAY pressed while queued.
+    ; A NEW fight never starts from ENEMIES LEFT alone while PLAY shows and the AUTO button does not
+    if inFight && !hudSeen && !fightSince && A_TickCount - lastFight >= FIGHT_STICKY
+            && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060)
+        inFight := false
     inFight := inFight || hudSeen
     ; виходимо з Infinity на рейд, а ми вже в лобі (видно PLAY): це не бій. 29.10 22:00 і 23:00 бот після LEAVE
     ; у лобі 12 min тиснув Esc-R-Enter - на меню Esc хибно "бачив" ENEMIES LEFT, "липкий" бій не закінчувався
@@ -1867,8 +1897,13 @@ Step() {
         return
     }
     if FindImg("play.png", &x, &y, 1500, 800, 1920, 1060) {               ; лише білі літери PLAY праворуч унизу (фон анімований)
-        if goal = "raid" && GfWaiting()                                   ; queued through Group Finder: PLAY would reopen the window
+        if goal = "raid" && GfWaiting() {                                 ; queued through Group Finder: PLAY would reopen the window
+            ; 13.11 19:40: a false fight while queued made Titan the goal for a moment - loadout 2 was set and the raid would
+            ; have been fought with it. The Bag does not touch the queue: the raid loadout is made sure while waiting
+            if cfg["loadouts"] = "1" && curLoadout != 1
+                EnsureLoadout(1)
             return
+        }
         ; preventive restart (user, 10.11): Roblox froze after 3.5 h in the middle of a raid and the tokens were lost. In the
         ; lobby, 10-50 min after the raid opened (the raid is over, the next is far), a Roblox running 2+ h is restarted
         s := SecOfHour()

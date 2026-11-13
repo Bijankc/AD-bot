@@ -8,6 +8,9 @@ check anything that stops matching.
 ## This PC
 
 - 2560x1440, Windows scale 150% (DPI 144), Windows 11, AutoHotkey v2 at `C:\Program Files\AutoHotkey\v2\AutoHotkey.exe`.
+  **From 13 Nov ~18:27 the scale is 100%** (AHK `A_ScreenDPI` 96, Roblox window DPI 96, client 1920x1017 at 0,23, the author's
+  layout). The bot follows either. Fixed-size button text is smaller at 100%, so new-font templates exist per scale:
+  `auto_on_2.png` = AUTO ON at 100% (63x9 at 706,848), `auto_on_3.png` = at 150%.
 - The user sometimes plays on an external monitor. The bot reads the DPI of Roblox's window each tick (`GameGeometry()`).
 - The private server link is in `raid.ini` as `serverLink`. `raid.ini` is gitignored; never commit the link. The fork is public.
 - `raid.ini` is UTF-16 (IniWrite), so plain `grep` finds nothing in it. Read it with PowerShell `Get-Content`.
@@ -46,6 +49,10 @@ Game behaviour worth knowing:
 Priority is raid > Speed Raid > Infinity. Times below are "raid hour" (`SecOfHour()` = real time minus `raidOfs`, 0 = the raid opens):
 
 - `infStop` 57:30 = leave Infinity (real time :42:30 here). `createFrom` 59:30 = start pressing Create (real :44:30).
+- Titan (13-14 Nov): a run goes on until `TITAN_CUT_LEAD` (90 s) before `infStop` (real :41:00); a new run only while it can
+  end by then: `TITAN_RETRY_EST` 210 s for RETRY (`titanRetryCheck` set in `TitanResults`), `TITAN_RUN_EST` 290 s from the
+  lobby (`RaidSoonSec()`). Before this, "raid soon" cut runs at :36:30, once after 467 s.
+  The Group Finder queue takes from about 5 min before opening; LEAVE to queued is about 1 min.
 - `RAID_SOON` 360 s: in the lobby this close to `infStop`, go and wait for the raid instead of starting Infinity.
 - No Speed Raid is started after `SPEED_LAST_MIN` of the raid hour.
 - `raidOfs` is learned by OCR. A changed value is accepted only when two readings agree within 30 s (OCR once read 41:28 as 4:28).
@@ -57,6 +64,8 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 
 - `RaidBot.ahk`: main loop (`Tick` → `Step`), goals, menus, restarts, `FindImg`. LF line endings with BOM; many comments are Ukrainian.
 - `auto_boss.ahk`: Auto handling, `FightHud`, `LobbyPlay`, `LetterBox`.
+- `titan.ahk`: Dimension (Giant / Curse) runs. `watch.ahk` + `tools\watchdog.ahk`: freeze and hang recovery.
+  `dimension\giant*\log.txt`: upstream author's recorded runs (replay option).
 - `ui.ahk`: window and settings pages. `rewards.ahk`: reward reading. `ocr.ps1`: Windows OCR server.
 - `device_check.ahk`: checks the window and image match, writes `device_check.txt` and `shots\device_check.png`.
 - `img/`: templates. `shots/`: screenshots named by time and reason, the first thing to look at when debugging.
@@ -121,6 +130,23 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   on resets. Fixes: `*_3.png` templates keep only pixels both renders agree on (edges FF00FF), and `TitanCount` OCRs an unknown
   print (`ocr.ps1 -Red`) and remembers it for the session; the log line "count N read by OCR - signature ..." gives pairs
   for `TITAN_COUNTS`. The Dimension window now opens on the **Join** tab (public dimension lobbies listed).
+- **Raid rewards not read (12-13 Nov):** the "RAID RESULTS" title stopped matching after the 12 Nov text change and the
+  game's damage leaderboard (People / Damage / Level, top right) covers the token card's right edge. `raid_results_3.png`
+  (white letter pixels only) and `raid_token_icon_3.png` (right 16 columns transparent) fix it at 150%; the reward icons are
+  also looked for directly once AUTO has been gone 2 s (any scale). Card order changes (a ticket card can come first).
+  A Group Finder raid teleports back to the lobby by itself after its results (no Roblox restart).
+- **Titan gems** are read from the results' gem card (`card_gem.png` at *110), stats `titanGems` / `titanCleared`.
+- **Titan stop wait** (13 Nov evening, experiment): legs 1-10 wait `titanSteady` (raid.ini, default 8000 ms) of unchanged
+  count instead of 12 s, from 52 cleared runs (counts settle in a median 0.5-4.9 s). Revert with `titanSteady=12000`.
+- **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
+  (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 5 ≤1, 6 ≥12, 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
+  (log "..., target <=8"). Legs 11, 12 (boss) keep the steady wait; a target counts only after the stop changed the count. Runs went from 4:15 to 2:53-3:01. Off with `titanFastStops=0`.
+- **Author's run replay does not fit this character** (13 Nov 23:25): upstream's `giant3` recording (`titanMethod=replay`)
+  ended at 43 s in the canal tunnel with 8 left; the author's skills move the character differently. Kept as an option, default
+  `titanMethod=route`. A replay only works when recorded with the same character.
+- **Freeze watch and watchdog** (`watch.ahk`, `tools\watchdog.ahk`, ported from upstream 0.4.0): the game picture unchanged
+  3 min restarts Roblox (not while queued in Group Finder); one Tick step over 20 min restarts the bot; the watchdog process
+  restarts a dead or blocked bot (heartbeat.txt older than 2 min), at most 3 times an hour. F2 / exit write "stopped" so it ends.
 - **Raid clock dropped digit:** OCR read "22:02" as "2:02" twice in 1.5 s and moved the raid to :24:57. A one-digit-minute
   reading never moves the clock now. In the raid world the Create list holds raids only: titan goal there with no Dimension
   found for 75 s restarts Roblox.
