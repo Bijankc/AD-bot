@@ -163,12 +163,63 @@ AutoMissingCheck() {
     Screenshot("auto_missing")
 }
 
+; Colour fallback (ported from upstream 64e5465 on 13.11): when neither picture matched for the first 8 s of a run (a game
+; redraw, as on 12-13.11), the diamond is read by its colours at 8 points away from the letters: bright pink/violet = ON,
+; dark = OFF. Checked on this PC's shots of 13.11 14:45-14:46: OFF 67, ON 137 (upstream limits: <= 105 off, >= 125 on).
+; Pressed only when it looks off for 2.5 s and the white letters are there (a results panel over the spot has none).
+autoBlindSince := 0, autoBlindTries := 0, autoBlindRun := 0
+AutoDiamondLevel() {
+    s := 0
+    for p in [[0, -26], [0, 26], [31, 0], [-31, 0], [14, -20], [-14, -20], [14, 20], [-14, 20]] {
+        c := Integer(PixelGetColor(AUTO_BTN[1] + p[1], AUTO_BTN[2] + p[2]))
+        s += (c >> 16 & 0xFF) + (c >> 8 & 0xFF) + (c & 0xFF)
+    }
+    return s / 24
+}
+AutoLettersWhite() => PixelSearch(&wx, &wy, AUTO_BTN[1] - 26, AUTO_BTN[2] - 14, AUTO_BTN[1] + 34, AUTO_BTN[2] + 4, 0xFFFFFF, 25)
+AutoBlind(kind) {
+    global autoBlindSince, autoBlindTries, autoBlindRun, autoAt, autoOnLogged
+    if autoBlindRun != fightSince {
+        autoBlindRun := fightSince, autoBlindSince := 0, autoBlindTries := 0
+        Log(kind ": Auto: the button pictures do not match - using its colours (level " Round(AutoDiamondLevel()) ")")
+        Screenshot("auto_blind")
+    }
+    m := AutoDiamondLevel()
+    st := !AutoLettersWhite() ? "" : m >= 125 ? "on" : m <= 105 ? "off" : ""
+    if st = "on" {
+        autoBlindSince := 0
+        if !autoOnLogged || autoBlindTries {
+            Log("Auto: on (colours" (autoBlindTries ? ", after try " autoBlindTries : "") ")")
+            autoOnLogged := true, autoBlindTries := 0
+        }
+        return
+    }
+    if st != "off" {
+        autoBlindSince := 0
+        return
+    }
+    if !autoBlindSince
+        autoBlindSince := A_TickCount
+    if A_TickCount - autoBlindSince < 2500 || A_TickCount - autoAt < 3000
+        return
+    if autoBlindTries >= 3 && A_TickCount - autoAt < 15000
+        return
+    autoBlindTries := autoBlindTries >= 3 ? 1 : autoBlindTries + 1, autoAt := A_TickCount, autoBlindSince := 0
+    Log(kind ": Auto looks off (level " Round(m) ") - pressed by colours (try " autoBlindTries ")")
+    ClickXY(AUTO_BTN[1], AUTO_BTN[2])
+    ParkMouse()
+}
+
 ; press AUTO only when the OFF look is really seen (never blindly: while dead Auto stays on)
 AutoEnsure() {
     global autoTries, autoAt, autoWinAt, autoFailLogged, autoOnLogged
     if A_TickCount - autoAt < 1500                         ; give the click time to show
         return
     kind := lastEntered = "speed" ? "Speed Raid" : lastEntered = "infinity" ? "Infinity" : "raid"
+    if !autoBtnAt && fightSince && A_TickCount - fightSince >= 8000 {   ; no picture matched in this run: the colours
+        AutoBlind(kind)
+        return
+    }
     if AutoOffVisible() {
         if autoTries && A_TickCount - autoWinAt > 30000
             autoTries := 0                                  ; max 3 tries per 30 s

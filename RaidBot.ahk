@@ -121,6 +121,13 @@ speedBarX       := SPEED_BAR_X           ; знайдений X повзунка
 SPEED_ORDER     := "5 4 3 2 1"           ; порядок скілів у Speed Raid (комбо немає; 5 є не в усіх - порожній слот не готовий, пропуск)
 INF_OFFSET    := [109, 95]               ; те саме для напису "Infinite Mode"
 RAID_SOON     := 360                     ; s before infStop: in the lobby, go for the raid instead of starting Infinity
+; 13.11: Titan runs were cut at RAID_SOON (16:36 one after 467 s, likely just before its end; 18:36 a RETRY 4 s before it).
+; The Group Finder queue only takes from about 5 min before the raid opens and LEAVE-to-queued is about 1 min, so a run may
+; go on until TITAN_CUT_LEAD s before infStop, and a new run (entry or RETRY) starts only if it can end by then.
+TITAN_CUT_LEAD := 120
+TITAN_RUN_EST  := 290                    ; RETRY to results of a cleared Nightmare run (about 20 s load + 4:15-4:30)
+RaidLeft() => MinSec(cfg["infStop"], 57 * 60 + 30) - SecOfHour()   ; s until infStop (negative after it, until the raid opens)
+RaidSoonSec() => cfg["titan"] = "1" && !TitanBenched() ? Max(RAID_SOON, TITAN_RUN_EST + TITAN_CUT_LEAD) : RAID_SOON
 RAID_WINDOW   := 10                     ; перші N minилин години пробуємо зайти в рейд (якщо цієї години ще не були; пізніше рейд не створити)
 RESET_EVERY   := 5000                    ; як часто робити Esc-R-Enter, коли виходимо з Infinity
 CREATE_RETRY  := 5000                    ; як часто тиснути Create, поки рейд закритий
@@ -1131,9 +1138,8 @@ PickTarget(&why) {
     }
     ; 6.11 22:03: the raid clock said the raid opens in 4:28 and the bot still went into Infinity, only to leave it again at
     ; infStop. Outside a fight with the raid this close, go to the raid world and wait at its Create screen instead.
-    if raidOn && !fightSince && MinSec(cfg["infStop"], 57 * 60 + 30) - SecOfHour() <= RAID_SOON
-            && MinSec(cfg["infStop"], 57 * 60 + 30) - SecOfHour() > 0 {
-        why := "the raid opens in under " (RAID_SOON + 150) // 60 " min - not starting Infinity"
+    if raidOn && !fightSince && RaidLeft() <= RaidSoonSec() && RaidLeft() > 0 {
+        why := "the raid opens in under " (RaidSoonSec() + 150) // 60 " min - not starting " (cfg["titan"] = "1" && !TitanBenched() ? "a Dimension run" : "Infinity")
         return "raid"
     }
     if raidOn && RaidMin() < RAID_WINDOW && raidDoneKey != RaidHourKey() {
@@ -1331,7 +1337,18 @@ Step() {
                     return
                 }
             }
-            if !raidShotDone && autoBtnAt && A_TickCount - autoBtnAt > 3000 {    ; the Auto button is gone: the end screen is up
+            ; 13.11 18:53: the "RAID RESULTS" title did not match at 100% scale, gems and tokens were never read. The reward
+            ; icons (loose *110 match, as in ReadLoot) are looked for directly once the Auto button has been gone for 2 s
+            if !infLootDone && lastEntered = "raid" && autoBtnAt && A_TickCount - autoBtnAt > 2000
+                    && A_TickCount - fightSince > 60000 && FindImg("raid_gem_icon.png", &gx, &gy, 1200, 300, 1620, 480, "*110") {
+                infLootDone := true, raidEndSeen := true
+                Screenshot("raid_rewards")
+                ReadLoot("raid")
+                return
+            }
+            ; 13.11 18:45: Auto ON was not recognised at 100% for 3 s at the start - a false "end" (and raidEndSeen). A raid
+            ; never ends in its first minute
+            if !raidShotDone && autoBtnAt && A_TickCount - autoBtnAt > 3000 && A_TickCount - fightSince > 60000 {    ; the Auto button is gone: the end screen is up
                 raidShotDone := true, raidEndSeen := true
                 Screenshot(lastEntered = "speed" ? "speed_end" : "raid_end")
             }
@@ -2396,7 +2413,7 @@ PickRaidByName(rd, isRaid := true, btn := "i)reate") {
     SetStatus("looking for " rd[3] " in the list")
     ListWheel("Up", 80)                                   ; на початок списку (private server: more raids above the Infinite Mode)
     Sleep 1500                                            ; 4.11: the list keeps sliding after the wheel - OCR read an empty moving list
-    prev := "-", empty := 0
+    prev := "-", empty := 0, same := 0
     Loop 80 {
         if FightHud() {                                   ; 10.11 16:45: the group teleport came mid-search - the wheel
             Log("  teleported into a fight - leaving the list")   ; zoomed the arena camera into first person
@@ -2421,8 +2438,12 @@ PickRaidByName(rd, isRaid := true, btn := "i)reate") {
                 return true
             }
         }
-        if all = prev                                     ; список уже не гортається - кінець
+        ; upstream 12.11 (ported 13.11): on a slow PC the list may not move between two reads - the end only after 3 same reads
+        same := all = prev ? same + 1 : 0
+        if same >= 2                                      ; список уже не гортається - кінець
             break
+        if same
+            Sleep 800                                     ; same rows once: give the game time, then scroll again
         prev := all
         ; 4 notches (~half a row): with 10 the title at the bottom edge (its Create still hidden) jumped off the top
         ; on the next step - 4.11 a raid on the private server was skipped this way
@@ -2536,10 +2557,14 @@ EnsureLoadout(n, onlyCheck := false) {
     bagOpen := cur != 0
     if !running
         return false
-    if cur && cur != n {
-        SetStatus("loadout " cur " -> " n)
+    ; upstream 11.11 (ported 13.11): right after a restart or teleport the list opens slowly and the switch failed, while the
+    ; same switch worked a minute later - wait longer for the list and try once more at once
+    Loop 2 {
+        if !(cur && cur != n)
+            break
+        SetStatus("loadout " cur " -> " n (A_Index > 1 ? " (again)" : ""))
         ClickXY(LOADOUT_BOX[1] + LOADOUT_BOX[3] // 2, LOADOUT_BOX[2] + LOADOUT_BOX[4] // 2)
-        Sleep 1000
+        Sleep A_Index = 1 ? 1400 : 2000
         if !running
             return false
         ClickXY(LOADOUT_ROWS[n][1], LOADOUT_ROWS[n][2])
@@ -3076,10 +3101,41 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
         return false
     }
     Sleep 15000                                          ; гра вантажиться
+    ; upstream 13.11 (ported the same day): the Roblox app can log itself out, then roblox:// stops on its Sign In page and
+    ; the bot waits there forever. The browser stays signed in: close the app and start the game through a roblox.com link.
+    if mode != "browser" && SignInScreen() {
+        Log("WARNING: Roblox shows its Sign In page (the app logged out) - starting the game through the browser")
+        Screenshot("signin")
+        WinClose GAME
+        WinWaitClose GAME, , 10
+        if ProcessExist("RobloxPlayerBeta.exe")
+            ProcessClose "RobloxPlayerBeta.exe"
+        Sleep 3000
+        link := PrivateLink()
+        try Run RegExMatch(link, "i)^https?://(www\.)?roblox\.com/") ? link : "https://www.roblox.com/games/start?placeId=" PlaceId()
+        if !WaitGame(120000, mode) {
+            Log("  Roblox window never appeared - sign in at roblox.com in the default browser")
+            return false
+        }
+        Sleep 15000
+        if SignInScreen()
+            Log("WARNING: still the Sign In page - sign in to Roblox (app or roblox.com) by hand")
+    }
     FixGameWindow()
     Log("  Roblox started again in " (A_TickCount - lastRestart) // 1000 " s")
     fightSince := 0, lastFight := 0, portraitSig := "", walkAt := 0, noGameSince := 0
     return true
+}
+
+; the logged-out Roblox app: "Sign In" / "Create Account" in the middle of its window (one look, the game has loaded by now)
+SignInScreen() {
+    if !WinExist(GAME)
+        return false
+    try {
+        WinGetClientPos &cx, &cy, &cw, &ch, GAME
+        return RegExMatch(OcrRegion([Max(0, cx + cw // 2 - 300), Max(0, cy + ch // 3), 600, ch // 2]), "i)sign\s*in|create\s*account") > 0
+    }
+    return false
 }
 
 ; чекаємо вікно гри до ms ms (під час роботи бота - лише поки його не зупинили)

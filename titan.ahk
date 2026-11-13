@@ -224,7 +224,11 @@ TitanOver() {
     static goalAt := 0
     if !titanEnding && cfg["titanHard"] = "1" && A_TickCount - goalAt > 5000 {
         goalAt := A_TickCount
-        if Target() = "raid"
+        ; 13.11 evening: "raid soon" alone does not end a run - it may go on until TITAN_CUT_LEAD s before infStop
+        left := RaidLeft()
+        if cfg["raid"] = "1" && left <= TITAN_CUT_LEAD
+            return "raid"
+        if Target() = "raid" && !(cfg["raid"] = "1" && left > TITAN_CUT_LEAD && left <= RaidSoonSec())
             return "raid"
     }
     ; 8.11 19:35: PLAY matched on a bright floor, a false "lobby" in the middle of a run. The HUD rules that out
