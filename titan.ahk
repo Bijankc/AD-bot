@@ -6,6 +6,7 @@
 titanHudReset := true                             ; the 25 s without the HUD count from the start of a run
 titanBossHit := 0                                 ; last time the boss was seen below full HP
 titanArmed := 0                                   ; A_TickCount of Start / RETRY: the next fight is a fresh Titan run
+titanFromStart := false                           ; the armed run was entered with Start (from the lobby), not RETRY
 titanLeg := 0                                     ; route leg in progress; assists are saved for the recorded presses late in Curse
 ; titanFails, titanBenchUntil, TITAN_FAIL_MAX ... are set in RaidBot.ahk before the #Include lines: ui.ahk calls Target() while
 ; it loads, before this file's top runs (13.11: "global variable has not been assigned a value" at start)
@@ -870,7 +871,19 @@ TitanRun(fresh) {
         } else if fresh {
             SetStatus("Titan: opening route")
             Sleep 800
-            if !TitanOpening(&over) && over = ""
+            ; 14.11: both dead runs of the night (01:55, 02:55: leg 2 short of the stairs, 8 left for good) were the first run
+            ; after a raid, entered with Start; RETRY runs were fine. Upstream (11.11): after entering, the HUD shows before the
+            ; character can walk. So a Start entry waits for the first enemies, then 2 s, like upstream's dimWait
+            global titanFromStart
+            if titanFromStart {
+                titanFromStart := false, w0 := A_TickCount
+                while running && A_TickCount - w0 < 10000 && !(IsInteger(n := TitanCount()) && n > 0)
+                    Sleep 100
+                Log("  Titan: entered with Start - enemies seen after " (A_TickCount - w0) " ms, route in 2 s")
+                if !TitanWait(2000, &over) && over = ""
+                    return
+            }
+            if over = "" && !TitanOpening(&over) && over = ""
                 return
             if titanDead && over = ""
                 TitanEndRun(t0, "dead run", &over)

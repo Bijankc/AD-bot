@@ -1653,7 +1653,7 @@ Step() {
         infLootDone := false, raidShotDone := false
         lastDmg := "", dmgChanged := A_TickCount, searchTurns := 0, sameReads := 0   ; новий бій - шкоду рахуємо заново
         if lastEntered = "titan"
-            titanArmed := A_TickCount
+            titanArmed := A_TickCount, titanFromStart := true   ; titan.ahk: a lobby entry waits for movement before the route
         Stat(lastEntered = "raid" ? "raids" : lastEntered = "titan" ? "titanRuns" : "infRuns")                ; ще один забіг у статистику
         raidWalkDue := true                                              ; у новому бою знову підійдемо до боса
         AutoReset()
