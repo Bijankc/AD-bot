@@ -545,8 +545,11 @@ TitanOpening(&over) {
                 stuck8 := -99                         ; something moved: a normal run
             ; 14.11 01:55: leg 1 killed nothing (11, 11, then 8 to the end, 10 min lost): the 11s reset stuck8. Every cleared run
             ; of 62 ended leg 4 on 7 or fewer, so 8 or more there is a dead run however it got there
+            ; 03:02 (cut wrongly): after the leg 2 step a live run was behind, 13 -> 9 at leg 4. Dead runs kill nothing at leg 4
+            ; (8 -> 8), so it also needs a count no lower than after leg 3
             c4 := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
-            if i = 4 && (stuck8 >= 2 || c4 >= 8) {
+            c3 := prevCnt = "12-13" ? 13 : IsInteger(prevCnt) ? Integer(prevCnt) : -1
+            if i = 4 && (stuck8 >= 2 || c4 >= 8 && c3 >= 0 && c4 >= c3) {
                 titanDead := true
                 Log("WARNING: Titan: " stopCnt " left after leg 4 (cleared runs have 7 or fewer) - ending this run")
                 Screenshot("titan_dead")
