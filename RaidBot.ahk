@@ -1652,6 +1652,7 @@ Step() {
         FlushRun()                                                        ; попередній забіг - у суми
         infLootDone := false, raidShotDone := false
         lastDmg := "", dmgChanged := A_TickCount, searchTurns := 0, sameReads := 0   ; новий бій - шкоду рахуємо заново
+        global titanFromStart                                            ; (14.11: without this it was a local and never set)
         if lastEntered = "titan"
             titanArmed := A_TickCount, titanFromStart := true   ; titan.ahk: a lobby entry waits for movement before the route
         Stat(lastEntered = "raid" ? "raids" : lastEntered = "titan" ? "titanRuns" : "infRuns")                ; ще один забіг у статистику
