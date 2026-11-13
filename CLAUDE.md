@@ -143,6 +143,10 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 - **Titan gems** are read from the results' gem card (`card_gem.png` at *110), stats `titanGems` / `titanCleared`.
 - **Titan stop wait** (13 Nov evening, experiment): legs 1-10 wait `titanSteady` (raid.ini, default 8000 ms) of unchanged
   count instead of 12 s, from 52 cleared runs (counts settle in a median 0.5-4.9 s). Revert with `titanSteady=12000`.
+- **Night failures follow Roblox's age** (14 Nov): from about 02:55, 3.5 h after Roblox started, leg 2 ended on 8 (against
+  the wall short of the stairs) in most runs, as on 13 Nov 04:00-08:00. After the 04:10 restart every run cleared again. The
+  preventive 2 h restart had never fired (window now from minute 7), and 2 failed or dead runs in a row restart a Roblox that
+  has run 60+ min (`TitanResults`).
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
   (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 6 ≥12 (no leg 5: its count reads 0 before the boss shows), 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
   (log "..., target <=8"). Legs 11-12 (`"boss"`): 1 left and the boss HP unchanged `TITAN_BOSS_IDLE` (4 s) or no bar = move on; a falling HP keeps

@@ -1128,5 +1128,13 @@ TitanResults() {
         }
     }
     titanDeadEnd := false
+    ; 14.11: from about 02:55 (Roblox started 23:18) most runs were dead; after the 04:10 restart every run cleared again.
+    ; The failures follow the client's age, so 2 failed or dead runs in a row restart a Roblox that has run an hour or more
+    if titanDeadRow + titanFails >= 2 && (age := RobloxAgeMin()) >= 60 {
+        Log("WARNING: Titan: " titanDeadRow + titanFails " failed or dead runs in a row, Roblox running " age " min - restarting it")
+        titanDeadRow := 0, titanFails := 0
+        RestartRoblox("Titan runs failing, Roblox running " age " min", , 60000)
+        return
+    }
     Sleep goal = "titan" ? 300 : 2000
 }
