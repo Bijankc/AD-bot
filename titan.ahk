@@ -1077,6 +1077,13 @@ TitanResults() {
     global titanRetryCheck := true                    ; RaidSoonSec: a RETRY needs less time than an entry from the lobby
     try goal := Target()
     finally titanRetryCheck := false
+    ; 14.11 04:29: after a Roblox restart (new Dimension server) 4 runs cleared, then every RETRY run died at leg 2 again.
+    ; RETRY keeps the same Dimension server, so the second dead run in a row is LEAVE: a new one is created from the lobby
+    global titanDeadEnd, titanDeadRow
+    if goal = "titan" && titanDeadEnd && titanDeadRow >= 1 {
+        Log("  Titan: 2 dead runs in a row - LEAVE to create a new Dimension instead of RETRY")
+        goal := "lobby"
+    }
     if goal = "titan" {
         SetStatus("Titan: RETRY")
         Log("  Titan: pressing RETRY")
