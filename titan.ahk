@@ -465,6 +465,8 @@ TitanClear(&over, target := "") {
 ; 8.11: the boss bar appears at leg 5 of 17 and the boss dies around leg 6; the next stage (13 more) follows at the same spot and
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
+titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
+TITAN_DEAD_MAX := 6
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
     global titanBossHit, titanBossHp
@@ -851,7 +853,7 @@ TitanRun(fresh) {
     ; 13.11: every run was shot while the "bridge group never comes" failure was studied; 14.11: off (7 shots a run filled
     ; the 100-shot folder in 15 min). Dead runs keep their own shots (titan_fix, titan_dead). raid.ini titanDiag=1 turns it on
     global titanDiag := fresh && IniRead(INI, "raid", "titanDiag", "0") = "1"
-    global titanDead := false
+    global titanDead := false, titanDeadEnd := false
     global titanRunsHere := titanRunsHere + 1
     if titanDiag
         Screenshot("titan_start")
@@ -890,8 +892,12 @@ TitanRun(fresh) {
             }
             if over = "" && !TitanOpening(&over) && over = ""
                 return
-            if titanDead && over = ""
+            if titanDead && over = "" {
+                ; 14.11 03:20: three ended dead runs in a row would bench Titan for an hour, which costs far more than a
+                ; 2-min dead run. They count on their own: TITAN_DEAD_MAX in a row (something broken) benches it
+                global titanDeadEnd := true
                 TitanEndRun(t0, "dead run", &over)
+            }
             else
                 Log("  Titan: route done at " (A_TickCount - t0) // 1000 " s" (TitanBossHurt() ? ", boss in reach" : ""))
         }
@@ -1112,10 +1118,19 @@ TitanResults() {
     }
     if !RegExMatch(txt, "i)Best\s*Time|PITY")          ; not cleared: keep the results picture (cleared ones are not shot)
         try FileCopy TITAN_RES_IMG, SHOTDIR FormatTime(, "yyyyMMdd_HHmmss") "_titan_fail.png", 1
+    global titanDeadEnd, titanDeadRow
     if titanCut
         titanCut := false                             ; the bot ended it for the raid
     else if RegExMatch(txt, "i)Best\s*Time|PITY")
-        titanFails := 0
+        titanFails := 0, titanDeadRow := 0
+    else if titanDeadEnd {
+        titanDeadRow++
+        Log("  Titan: dead run ended (" titanDeadRow " in a row; not counted as a failed run)")
+        if titanDeadRow >= TITAN_DEAD_MAX {
+            titanBenchUntil := A_TickCount + TITAN_BENCH, titanDeadRow := 0
+            Log("WARNING: Titan: " TITAN_DEAD_MAX " dead runs in a row - benched for " TITAN_BENCH // 60000 " min")
+        }
+    }
     else if RegExMatch(txt, "i)Damage") {
         titanFails++
         Log("WARNING: Titan run failed - no rewards (" titanFails " in a row)")
@@ -1124,5 +1139,6 @@ TitanResults() {
             Log("WARNING: Titan failed " titanFails " runs in a row - farming Infinity instead for " TITAN_BENCH // 60000 " min")
         }
     }
+    titanDeadEnd := false
     Sleep goal = "titan" ? 300 : 2000
 }
