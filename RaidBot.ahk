@@ -1927,9 +1927,11 @@ Step() {
             return
         }
         ; preventive restart (user, 10.11): Roblox froze after 3.5 h in the middle of a raid and the tokens were lost. In the
-        ; lobby, 10-50 min after the raid opened (the raid is over, the next is far), a Roblox running 2+ h is restarted
+        ; lobby, 7-50 min after the raid opened (the raid is over, the next is far), a Roblox running 2+ h is restarted.
+        ; 14.11: was 10-50; with Titan RETRY the bot is in the lobby only right after the raid (minute 8-9), so it never fired
+        ; and Roblox ran 4 h 51 min. While a raid is still possible the goal is "raid", which this skips
         s := SecOfHour()
-        if goal != "raid" && s >= 600 && s < 3000 && (age := RobloxAgeMin()) >= ROBLOX_MAX_AGE {
+        if goal != "raid" && s >= 420 && s < 3000 && (age := RobloxAgeMin()) >= ROBLOX_MAX_AGE {
             RestartRoblox("preventive, it has been running " age // 60 " h " Mod(age, 60) " min")
             return
         }
