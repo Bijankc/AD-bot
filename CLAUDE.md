@@ -144,7 +144,7 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 - **Titan stop wait** (13 Nov evening, experiment): legs 1-10 wait `titanSteady` (raid.ini, default 8000 ms) of unchanged
   count instead of 12 s, from 52 cleared runs (counts settle in a median 0.5-4.9 s). Revert with `titanSteady=12000`.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
-  (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 5 ≤1, 6 ≥12, 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
+  (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 6 ≥12 (no leg 5: its count reads 0 before the boss shows), 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
   (log "..., target <=8"). Legs 11-12 (`"boss"`): 1 left and the boss HP unchanged `TITAN_BOSS_IDLE` (4 s) or no bar = move on; a falling HP keeps
   the stop. Other targets count only after the stop changed the count (not on arrival). Runs went from 4:15 to 2:53-3:01. Off with `titanFastStops=0`.
 - **Author's run replay does not fit this character** (13 Nov 23:25): upstream's `giant3` recording (`titanMethod=replay`)
