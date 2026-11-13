@@ -37,7 +37,9 @@ TitanSteadyMs() => titanLeg >= 1 && titanLeg <= TITAN_STEADY_FAST_LEGS && cfg["t
 ; shows its usual end count (held TITAN_TARGET_HOLD ms, no boss bar), waiting out the steady time changes nothing: move on.
 ; ">=12" = the next wave has spawned (only after the previous one is dead); leg 8 ended on 13 in all 62; leg 7 ends 13 (no kill: steady wait), 11 or 10. The boss
 ; legs 11-12 keep the steady wait. raid.ini [raid] titanFastStops=0 turns this off.
-TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 5, "<=1", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5", 11, "boss", 12, "boss")
+; 14.11 03:06: leg 5 "<=1" removed: the count read 0 between the last of the wave and the boss (no bar yet), the stop ended
+; and the boss was never reached (1 left to the 10:00 timeout). Leg 5 keeps the steady wait.
+TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5", 11, "boss", 12, "boss")
 TITAN_TARGET_HOLD := 1200
 TITAN_BOSS_IDLE := 4000                           ; legs 11-12: boss HP unchanged this long (or no bar) with 1 left = move on
 TitanAtTarget(t) {
