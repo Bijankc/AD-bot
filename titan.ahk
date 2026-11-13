@@ -466,7 +466,7 @@ TitanClear(&over, target := "") {
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
-TITAN_DEAD_MAX := 6
+TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
     global titanBossHit, titanBossHp
@@ -528,34 +528,22 @@ TitanOpening(&over) {
         ; 13.11: some runs never get the group of 8 on the bridge down - the count stays 8 at every stop and the run times out
         ; (F, no rewards, 10 min lost). In every cleared run the next wave (13) is up by leg 3 or 4. 8 or unreadable at legs 1-4
         ; with 8 read at least twice = a dead run: end it at once (Hardcore lives) and RETRY
-        if cfg["titanDim"] = "Giant" && cfg["titanHard"] = "1" && i <= 4 {
+        ; Dead runs (Giant, Hardcore: ending one costs the lives, about 1:40 in all). 13.11 04:00-08:00 and 14.11 from 03:00
+        ; leg 2 ended on 8 (against the wall short of the stairs, the bridge group out of reach) in most runs; the old fix (a step
+        ; W 1200 + D 2500) brought none of 8 such runs to a clear that night, it only led to 10:00 timeouts. So:
+        ; - leg 2 on 8: dead at once
+        ; - legs 3-12: 8 or 9 left and the same as at the stop before (no kills): dead (cleared runs never repeat 8/9; 13 does)
+        ; - leg 4 on 8+ with no kill at leg 4 (13.11 / 14.11 01:55)
+        if cfg["titanDim"] = "Giant" && cfg["titanHard"] = "1" && i <= 12 {
             global titanDead
-            stuck8 := i = 1 ? 0 : stuck8 ?? 0
-            ; 13.11 15:37: in a dead run leg 2 (D) ended against the wall short of the stairs up to the bridge (the cleared runs
-            ; are on the stairs by then). Leg 1's fight pushes the character a little, so: a step on and D again, once
-            if i = 2 && stopCnt = "8" {
-                Log("  Titan: leg 2: still 8 - a step forward and right, toward the stairs")
-                Screenshot("titan_fix")
-                TitanLegWalk(["w", 1200, []])
-                TitanLegWalk(["d", 2500, []])
-                if !TitanClear(&over)
-                    return false
-                stopCnt := TitanCount()
-                Log("  Titan: leg 2 again: " stopCnt " left")
-            }
-            if stopCnt = "8"
-                stuck8++
-            else if stopCnt != "?"
-                stuck8 := -99                         ; something moved: a normal run
-            ; 14.11 01:55: leg 1 killed nothing (11, 11, then 8 to the end, 10 min lost): the 11s reset stuck8. Every cleared run
-            ; of 62 ended leg 4 on 7 or fewer, so 8 or more there is a dead run however it got there
-            ; 03:02 (cut wrongly): after the leg 2 step a live run was behind, 13 -> 9 at leg 4. Dead runs kill nothing at leg 4
-            ; (8 -> 8), so it also needs a count no lower than after leg 3
-            c4 := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
-            c3 := prevCnt = "12-13" ? 13 : IsInteger(prevCnt) ? Integer(prevCnt) : -1
-            if i = 4 && (stuck8 >= 2 || c4 >= 8 && c3 >= 0 && c4 >= c3) {
+            c := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
+            cp := prevCnt = "12-13" ? 13 : IsInteger(prevCnt) ? Integer(prevCnt) : -1
+            why := i = 2 && c = 8 ? "8 left after leg 2 (short of the stairs)"
+                : i >= 3 && (c = 8 || c = 9) && c = cp ? c " left after legs " i - 1 " and " i " (no kills)"
+                : i = 4 && c >= 8 && cp >= 0 && c >= cp ? c " left after leg 4 (cleared runs have 7 or fewer)" : ""
+            if why != "" {
                 titanDead := true
-                Log("WARNING: Titan: " stopCnt " left after leg 4 (cleared runs have 7 or fewer) - ending this run")
+                Log("WARNING: Titan: " why " - ending this run")
                 Screenshot("titan_dead")
                 return true
             }
@@ -851,7 +839,7 @@ TitanRun(fresh) {
     t0 := A_TickCount
     MouseMove 960, 500, 0
     ; 13.11: every run was shot while the "bridge group never comes" failure was studied; 14.11: off (7 shots a run filled
-    ; the 100-shot folder in 15 min). Dead runs keep their own shots (titan_fix, titan_dead). raid.ini titanDiag=1 turns it on
+    ; the 100-shot folder in 15 min). Dead runs keep their own shot (titan_dead). raid.ini titanDiag=1 turns it on
     global titanDiag := fresh && IniRead(INI, "raid", "titanDiag", "0") = "1"
     global titanDead := false, titanDeadEnd := false
     global titanRunsHere := titanRunsHere + 1
