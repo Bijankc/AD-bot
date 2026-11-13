@@ -1308,6 +1308,10 @@ Step() {
             fightSince := A_TickCount
             AutoReset()                                       ; Auto is off again after a teleport / new run
             raidEndSeen := false                              ; a new fight: its end not seen yet
+            ; 14.11: a Group Finder raid has no Start press, which is where infLootDone was reset; after a bot (re)start it is
+            ; true, so the 00:53 and 01:53 raids' rewards (28 gems, 143 tokens on screen) were never read
+            if lastEntered = "raid"
+                infLootDone := false, raidShotDone := false
         }
         infDrop := false
         if lastEntered = "raid" && raidDoneKey != RaidHourKey() {

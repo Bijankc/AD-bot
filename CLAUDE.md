@@ -134,7 +134,11 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   game's damage leaderboard (People / Damage / Level, top right) covers the token card's right edge. `raid_results_3.png`
   (white letter pixels only) and `raid_token_icon_3.png` (right 16 columns transparent) fix it at 150%; the reward icons are
   also looked for directly once AUTO has been gone 2 s (any scale). Card order changes (a ticket card can come first).
-  A Group Finder raid teleports back to the lobby by itself after its results (no Roblox restart).
+  A Group Finder raid teleports back to the lobby by itself after its results (no Roblox restart). Its results are a
+  different screen (RAID RESULTS panel left with a damage ranking, small reward cards at about 1266,327, about 8 s on screen):
+  `RewardCards` (*40) misses them, the direct `raid_gem_icon` read (*110) finds them. `infLootDone` is reset when a raid fight
+  starts (14 Nov): it was only reset by pressing Start, which a Group Finder raid never does, so after a bot restart no
+  raid rewards were read.
 - **Titan gems** are read from the results' gem card (`card_gem.png` at *110), stats `titanGems` / `titanCleared`.
 - **Titan stop wait** (13 Nov evening, experiment): legs 1-10 wait `titanSteady` (raid.ini, default 8000 ms) of unchanged
   count instead of 12 s, from 52 cleared runs (counts settle in a median 0.5-4.9 s). Revert with `titanSteady=12000`.

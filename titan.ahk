@@ -839,7 +839,9 @@ TitanRun(fresh) {
     titanArmed := 0, infDrop := false, over := ""
     t0 := A_TickCount
     MouseMove 960, 500, 0
-    global titanDiag := fresh                  ; 13.11: every run while the "bridge group never comes" failure is studied
+    ; 13.11: every run was shot while the "bridge group never comes" failure was studied; 14.11: off (7 shots a run filled
+    ; the 100-shot folder in 15 min). Dead runs keep their own shots (titan_fix, titan_dead). raid.ini titanDiag=1 turns it on
+    global titanDiag := fresh && IniRead(INI, "raid", "titanDiag", "0") = "1"
     global titanDead := false
     global titanRunsHere := titanRunsHere + 1
     if titanDiag
@@ -1051,7 +1053,6 @@ TitanResults() {
     global titanArmed
     ParkMouse()
     Sleep 1200                                         ; rewards are drawn one by one
-    Screenshot("titan_end")
     SaveRegion(TITAN_RES_IMG, 300, 200, 1320, 520)
     gemImg := FindImg("card_gem.png", &gx, &gy, 850, 390, 1600, 540, "*110 *TransFF00FF")
     if gemImg {
@@ -1088,6 +1089,8 @@ TitanResults() {
             Stat("titanGems", gems)
         Log("  Titan: gems " (gems ? gems : "? (card or number not found)") (RegExMatch(txt, "PITY\s*(\d+\s*/\s*\d+)", &pm) ? ", pity " pm[1] : ""))
     }
+    if !RegExMatch(txt, "i)Best\s*Time|PITY")          ; not cleared: keep the results picture (cleared ones are not shot)
+        try FileCopy TITAN_RES_IMG, SHOTDIR FormatTime(, "yyyyMMdd_HHmmss") "_titan_fail.png", 1
     if titanCut
         titanCut := false                             ; the bot ended it for the raid
     else if RegExMatch(txt, "i)Best\s*Time|PITY")
