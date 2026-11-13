@@ -1370,15 +1370,6 @@ Step() {
                     return
                 }
             }
-            ; 14.11 00:53: the raid ended and the group teleported to the lobby with no rewards read and no end shot (the
-            ; fight never "ended" on screen). Diagnosis for the next 2 raids: a shot every 6 s from 6:30 into the fight (max 20)
-            static diagRaids := 0, diagShots := 0, diagAt := 0, diagFight := 0
-            if lastEntered = "raid" && (diagRaids < 2 || diagFight = fightSince) && A_TickCount - fightSince > 390000 && A_TickCount - diagAt >= 6000 {
-                if diagFight != fightSince
-                    diagFight := fightSince, diagShots := 0, diagRaids++
-                if diagShots < 20
-                    diagShots++, diagAt := A_TickCount, Screenshot("raid_late" diagShots)
-            }
             if !infLootDone && A_TickCount - lastCard >= 1000 {       ; REWARDS panel: gems and tokens
                 lastCard := A_TickCount
                 if RewardCards(lastEntered) {
