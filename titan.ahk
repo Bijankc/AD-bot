@@ -504,6 +504,12 @@ TitanOpening(&over) {
             return false
         global titanLeg := i
         SetStatus("Titan: route leg " i "/" legs.Length)
+        ; 14.11 night: in dead runs leg 1 (the same 5.7 s of W) ended short, still beside the walkway wall, and leg 2's D hit
+        ; the wall. raid.ini [raid] titanLeg1Extra = ms added to leg 1 (0 = as recorded)
+        if i = 1 && cfg["titanDim"] = "Giant" && IsInteger(x := IniRead(INI, "raid", "titanLeg1Extra", "0")) && x != 0 {
+            leg := [leg[1], leg[2] + Integer(x), leg[3]]
+            Log("  Titan: leg 1 walks " leg[2] " ms (titanLeg1Extra " x ")")
+        }
         t0 := TitanLegWalk(leg)
         if cfg["titanDim"] = "Curse" && i = CURSE_TP_LEG && CurseKingUp() && TitanToTeleport()
             break                                     ; through the TELEPORT: the boss fight takes over
