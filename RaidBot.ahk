@@ -357,6 +357,7 @@ raidOfs := Mod(IntOr0(IniRead(INI, "state", "raidOfs", "0")), 3600)
 raidCand := -1           ; a raid time read once, waiting for a second reading that agrees (RaidClockLearn)
 ; Titan watchdog (titan.ahk). 12-13.11: from 22:19 every run ran out the 10:00 with "Damage: 1296" and no rewards (F rank),
 ; 50 runs overnight, and nothing noticed it. TITAN_FAIL_MAX failed runs in a row bench Titan for TITAN_BENCH ms (Infinity instead)
+raidCountedAt := -999999                 ; last time a raid was counted (Start press or a Group Finder raid's fight start)
 titanFails := 0, titanBenchUntil := 0, titanDiag := false, titanRunsHere := 0, titanDead := false, titanEnding := false, titanCut := false
 TITAN_FAIL_MAX := 3
 TITAN_BENCH := 3600000
@@ -1310,8 +1311,13 @@ Step() {
             raidEndSeen := false                              ; a new fight: its end not seen yet
             ; 14.11: a Group Finder raid has no Start press, which is where infLootDone was reset; after a bot (re)start it is
             ; true, so the 00:53 and 01:53 raids' rewards (28 gems, 143 tokens on screen) were never read
-            if lastEntered = "raid"
+            if lastEntered = "raid" {
                 infLootDone := false, raidShotDone := false
+                ; 14.11: a Group Finder raid has no Start press, so it was never counted (the raid counter stayed 0 all night)
+                global raidCountedAt
+                if A_TickCount - raidCountedAt > 600000
+                    Stat("raids"), raidCountedAt := A_TickCount
+            }
         }
         infDrop := false
         if lastEntered = "raid" && raidDoneKey != RaidHourKey() {
@@ -1655,6 +1661,9 @@ Step() {
         global titanFromStart                                            ; (14.11: without this it was a local and never set)
         if lastEntered = "titan"
             titanArmed := A_TickCount, titanFromStart := true   ; titan.ahk: a lobby entry waits for movement before the route
+        global raidCountedAt
+        if lastEntered = "raid"
+            raidCountedAt := A_TickCount                                 ; the raid fight start below does not count it again
         Stat(lastEntered = "raid" ? "raids" : lastEntered = "titan" ? "titanRuns" : "infRuns")                ; ще один забіг у статистику
         raidWalkDue := true                                              ; у новому бою знову підійдемо до боса
         AutoReset()

@@ -466,7 +466,7 @@ TitanClear(&over, target := "") {
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
-TITAN_LEG1_TRY := [0, 500, 250, 750, 1000]       ; titanLeg1Extra values tried in turn when leg 2 keeps dying
+TITAN_LEG1_TRY := [0, 400, -400, 800, -800]      ; titanLeg1Extra tried in turn when leg 2 keeps dying (user 14.11: leg 1 can also go too far)
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
@@ -691,8 +691,9 @@ TitanToTeleport() {
 ; leg 2 ended on 8 (short of the stairs or past them): probe until the count drops. Returns the new count ("" = not found)
 TitanStairsSearch(&over) {
     t0 := A_TickCount
-    probes := [["w", 400, "d", 700], ["w", 400, "d", 700], ["w", 500, "d", 700], ["s", 1300, "", 0],
-               ["s", 400, "d", 700], ["s", 400, "d", 700], ["s", 500, "d", 700]]
+    ; user, 14.11: leg 1 often goes too far and leg 2 bumps the wall, so back-right first, then forward-right
+    probes := [["s", 400, "d", 700], ["s", 400, "d", 700], ["s", 500, "d", 700], ["w", 1300, "", 0],
+               ["w", 400, "d", 700], ["w", 400, "d", 700], ["w", 500, "d", 700]]
     for k, p in probes {
         TitanLegWalk([p[1], p[2], []])
         if p[3] != ""
