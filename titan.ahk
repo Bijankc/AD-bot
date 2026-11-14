@@ -503,9 +503,18 @@ TitanBossHurt() {
 ; (user: the tanky boss pushes the character around) = its HP not falling for 8 s: steer to a distance marker if one shows and
 ; step forward. At most 5 min; false = the run ended meanwhile (over) or the bot was stopped
 TitanXBoss(&over, leg) {
-    t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0
+    t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0, first := "", hitAt := 0, shot20 := false, lowPrev := ""
     Log("  Titan: leg " leg ": boss bar up - fighting it here before the route goes on (Extreme)")
+    Screenshot("xboss_leg" leg)                          ; 14.11: where the boss stands when its bar shows (it was out of reach)
+    ; 14.11 16:23-16:37 (live): from the stops at legs 5-7 the boss was never in reach (HP full for 3 x 5 min). Not hit in
+    ; 45 s = go on with the route (the reset + walk after the route killed it once, 16:09); once hit, fight it to the end
     while running && A_TickCount - t < 300000 {
+        if !hitAt && A_TickCount - t > 45000 {
+            Log("  Titan: boss not hit in 45 s at leg " leg " - out of reach, the route goes on")
+            return running
+        }
+        if !shot20 && A_TickCount - t > 20000
+            shot20 := true, Screenshot("xboss_leg" leg "_20s")
         if TitanRevive() {
             if !TitanWait(1500, &over)
                 return false
@@ -519,8 +528,25 @@ TitanXBoss(&over, leg) {
             goneAt := 0
         if A_TickCount - hpReadAt >= 1500 {
             hpReadAt := A_TickCount
-            if (hp := TitanBossHpRead()) && hp[1] != last
+            if (hp := TitanBossHpRead()) && hp[1] != last {
+                ; a real hit: lower than the first reading (OCR flips 8 and 0 now and then: 687.50M read as 607.50M or 0M)
+                if first = "" && hp[1] = hp[2]
+                    first := hp[1]
+                ; a real hit = two different readings below the full HP, the second lower (a misread repeats one value)
+                low := first != "" && hp[1] != "0M" && StrLen(hp[1]) = StrLen(first) && StrCompare(hp[1], first) < 0
+                if low && lowPrev != "" && StrCompare(hp[1], lowPrev) < 0
+                    hitNow := true
+                else
+                    hitNow := false
+                if low
+                    lowPrev := hp[1]
+                if !hitAt && hitNow {
+                    hitAt := A_TickCount
+                    Log("  Titan: boss hit at leg " leg " (" hp[1] " of " hp[2] ", " (A_TickCount - t) // 1000 " s)")
+                    Screenshot("xboss_hit_leg" leg)
+                }
                 last := hp[1], hpAt := A_TickCount
+            }
         }
         if goneAt = 0 && A_TickCount - hpAt > 8000 {
             steps++
