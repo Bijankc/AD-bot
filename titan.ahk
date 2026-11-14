@@ -503,8 +503,15 @@ TitanBossHurt() {
 ; (user: the tanky boss pushes the character around) = its HP not falling for 8 s: steer to a distance marker if one shows and
 ; step forward. At most 5 min; false = the run ended meanwhile (over) or the bot was stopped
 titanXHit := false                                 ; TitanXBoss: the boss was in reach (hit) - false = walk on with the route
+titanXLooks := 0
 TitanXBoss(&over, leg, lookMs := 12000) {
     global titanXHit := false
+    global titanXLooks := titanXLooks + 1
+    ; user 14.11 17:28 (watching): the character just missed the boss - at the 2nd check (after leg 6) the giant stood right
+    ; beside it. From the 2nd check on: wait there up to 45 s and search, instead of walking on after 5 s
+    search := titanXLooks >= 2
+    if search
+        lookMs := Max(lookMs, 45000)
     t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0, first := "", hitAt := 0, shot20 := false, lowPrev := ""
     nxt := leg < TITAN_LEGS.Length ? TITAN_LEGS[leg + 1][1] : "a"
     stepKey := InStr(" w a s d ", " " nxt " ") ? nxt : "a"      ; the next leg's direction
@@ -556,10 +563,13 @@ TitanXBoss(&over, leg, lookMs := 12000) {
         }
         ; knocked away from it (HP not falling 8 s after it was hit): a step the way the route goes on (user: W walked straight
         ; into the railing - with Shift Lock on W is the camera's front, the path goes left, A)
-        if hitAt && goneAt = 0 && A_TickCount - hpAt > 8000 {
+        ; user 14.11: the boss can push the character where left alone does not get back - the HP not changing for 6 s (8 s once
+        ; it was hit): a short step, in turn the route's way (A), front (W) and back (S)
+        if (hitAt || search) && goneAt = 0 && A_TickCount - hpAt > (hitAt ? 8000 : 6000) {
+            k := [stepKey, "w", "s"][Mod(steps, 3) + 1]
             steps++
-            SetStatus("Titan: boss not hit - stepping " stepKey " toward it (" steps ")")
-            HoldKey(stepKey, 1200)
+            SetStatus("Titan: boss not hit - stepping " k " (" steps ")")
+            HoldKey(k, 900)
             hpAt := A_TickCount
         } else
             SetStatus("Titan: boss at leg " leg " (" (A_TickCount - t) // 1000 " s, HP " (last != "" ? last : "?") ")")
@@ -1070,6 +1080,7 @@ TitanRun(fresh) {
     }
     titanBossHit := 0
     global titanLeg := 0
+    global titanXLooks := 0                           ; Extreme Titan: boss checks in this run (TitanXBoss)
     global titanHudReset := true
     titanArmed := 0, infDrop := false, over := ""
     t0 := A_TickCount
