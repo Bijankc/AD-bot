@@ -27,11 +27,15 @@ DimRecExit(*) {
 ; which Dimension: Extreme while today's map has a run (or an Extreme run is being played), else dimName when Titan is on
 DimKind() => cfg["xdim"] = "1" && (xdimMapNow != "" || cfg["titan"] != "1" || XdimReady()) ? "xdim"
     : DIMS.Has(cfg["dimName"]) ? cfg["dimName"] : "giant"
-DimRecorded() => DimKind() != "giant"                    ; played from a recording (DimRecRun), not titan.ahk's route
+; 14.11 (user): today's Extreme map Titan is the Giant map - titan.ahk's count-driven Giant route plays it (a replay drifted off
+; it in 3 of 3 runs), no recording needed. Other Extreme maps and the other Dimensions play recordings
+XdimMapCur() => xdimMapNow != "" ? xdimMapNow : XdimMap()
+DimXTitan() => DimKind() = "xdim" && XdimMapCur() = "titan"
+DimRecorded() => DimKind() != "giant" && !DimXTitan()   ; played from a recording (DimRecRun), not titan.ahk's route
 XdimReady() {                                            ; DimKind is called many times a tick: checked again every 5 s
     static at := 0, ok := false
     if !at || A_TickCount - at > 5000
-        at := A_TickCount, ok := !XdimNearReset() && FileExist(DimDir("xdim", true) "log.txt")
+        at := A_TickCount, ok := !XdimNearReset() && (XdimMap() = "titan" || FileExist(DimDir("xdim", true) "log.txt"))
     return ok
 }
 DimDir(kind := "", today := false) {
@@ -49,7 +53,7 @@ DimTitle(k := "") {
 DimWord() => DimKind() = "giant" ? cfg["titanDim"] : StrSplit(DIMS[DimKind()][1], " ")[1]
 DimRd() => DimKind() = "giant" ? ["", 0, cfg["titanDim"] " Dimension", "i)" cfg["titanDim"]] : ["", 0, DIMS[DimKind()][1], DIMS[DimKind()][2]]
 ; Giant always has a run (titan.ahk); the others only with the player's recording
-DimPlayable() => DimKind() = "giant" || (DimKind() = "xdim" ? !XdimNearReset() && DimRoute("xdim", true).Length > 0 : DimRoute().Length > 0)
+DimPlayable() => DimKind() = "giant" || (DimKind() = "xdim" ? !XdimNearReset() && (XdimMap() = "titan" || DimRoute("xdim", true).Length > 0) : DimRoute().Length > 0)
 
 ; no recorded run for the chosen Dimension: it is not entered, and the player is told once (Extreme: once per map and day)
 DimWarnNoRun(kind := "") {
@@ -167,7 +171,9 @@ EnterExtreme() {
     Log("  Extreme Dimension: " nm " started, the run begins in " Num("xdimWait", 15) " s")
     SetEntered("titan")
     Stat("titanRuns")
-    titanArmed := A_TickCount, titanFromStart := false    ; DimRecRun times the start from here (no HUD start on Extreme maps)
+    ; DimRecRun times a recording's start from here (no HUD start on most Extreme maps); the Titan map runs titan.ahk's route,
+    ; which waits for the first enemies after a Start entry (titanFromStart)
+    titanArmed := A_TickCount, titanFromStart := xdimMapNow = "titan"
 }
 
 ; ---------------- the recorded run ----------------
@@ -482,7 +488,7 @@ DimRecRun(fresh) {
             } else if !TitanWait(1000, &over)
                 break
         }
-        if running && over = "" && cfg["titanHard"] = "1" && kind != "halloween"
+        if running && over = "" && TitanLives()
             TitanEndRun(t0, "recorded run without results", &over)
     } finally {
         RouteCleanup()

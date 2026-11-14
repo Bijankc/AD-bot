@@ -392,7 +392,7 @@ CompactRows(name) {
                 xm := XdimMap()                               ; today's map, < > fix it (each map has its own run)
                 rows.Push({k: "step", label: "TODAY'S MAP", val: StrUpper(xm) " " XdimPos(), id: "xdmap", off: false
                     , dn: XdimShift.Bind(-1), up: XdimShift.Bind(1)})
-                rows.Push({k: "cap", label: (FileExist(DimDir("xdim", true) "log.txt") ? "RUN RECORDED" : "NO RUN YET") " · NEXT: " StrUpper(XdimMap(1))})
+                rows.Push({k: "cap", label: (xm = "titan" ? "GIANT ROUTE" : FileExist(DimDir("xdim", true) "log.txt") ? "RUN RECORDED" : "NO RUN YET") " · NEXT: " StrUpper(XdimMap(1))})
                 rows.Push({k: "btns", pre: "x", items: [["EDIT RUN", DimEditK.Bind("xdim")], ["FOLDER", (*) => OpenPath(A_ScriptDir "\dimension")]]})
                 if cfg["xdim"] != "1"                         ; Extreme off: its settings are greyed out
                     Loop rows.Length - n0

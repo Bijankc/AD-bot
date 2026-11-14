@@ -42,6 +42,11 @@ TitanSteadyMs() => titanLeg >= 1 && titanLeg <= TITAN_STEADY_FAST_LEGS && cfg["t
 TITAN_LEG_TARGET := Map(1, "<=8", 2, "<=2", 3, ">=12", 4, "<=7", 6, ">=12", 7, "<=11", 8, ">=12", 9, "<=10", 10, "<=5", 11, "boss", 12, "boss")
 TITAN_TARGET_HOLD := 1200
 TITAN_BOSS_IDLE := 4000                           ; legs 11-12: boss HP unchanged this long (or no bar) with 1 left = move on
+; 14.11 (user): on the Extreme Titan map the boss is much tankier and knocks the character around - a pause in its falling HP
+; while the character is pushed away must not send the route on: 10 s there
+TitanBossIdle() => DimKind() = "xdim" ? 10000 : TITAN_BOSS_IDLE
+; lives: Hardcore (Halloween has none), and Extreme always (14.11 live: the resets ended an Extreme run 40 s later)
+TitanLives() => DimKind() = "xdim" || cfg["titanHard"] = "1" && DimKind() != "halloween"
 TitanAtTarget(t) {
     c := TitanCount()
     if c = "12-13"
@@ -77,6 +82,7 @@ CURSE_SPAM := ["5", "4", "2", "1", "e", "r", "z", "x"]
 TITAN_BIG_AFTER := 5000                           ; user, 9.11: only when a stop keeps missing enemies = count above 0, unchanged this long
 TITAN_ROUTE_SKILLS := ["2", "1"]                  ; user, 8.11: every move has a big AOE, two are enough at each stop (his run used 1 and 2)
 TITAN_MAX := 640000                               ; the game's timer is 10:00
+TitanMaxMs() => DimKind() = "xdim" ? 920000 : TITAN_MAX   ; Extreme's timer is 15:00 (14.11: 14:07 left a minute in)
 
 ; Detail window of a dimension (Create visible): must be Giant Dimension on Nightmare. One step per tick.
 TitanCreate(x, y) {
@@ -270,7 +276,7 @@ TitanOver() {
     ; 13.11 15:36: RETRY 22 s before "the raid is soon", the run failed for 10 min, the Group Finder queue for 15:45 was missed.
     ; The raid comes first: once it is the goal, a Hardcore run is ended (TitanRun spends the lives, the results give LEAVE)
     static goalAt := 0
-    if !titanEnding && cfg["titanHard"] = "1" && A_TickCount - goalAt > 5000 {
+    if !titanEnding && TitanLives() && A_TickCount - goalAt > 5000 {
         goalAt := A_TickCount
         ; 13.11 evening: "raid soon" alone does not end a run - it may go on until TITAN_CUT_LEAD s before infStop
         left := RaidLeft()
@@ -419,7 +425,7 @@ TitanClear(&over, target := "") {
         if target = "boss" {
             ; legs 11-12: only the boss is left (count 1) and it is usually not in reach yet. Its HP not changing for
             ; TITAN_BOSS_IDLE = move on toward it; while its HP goes down the stop stays (hpAt is updated below)
-            if !TitanAtTarget("<=1") || TitanBossBar() && A_TickCount - Max(hpAt, t1) < TITAN_BOSS_IDLE
+            if !TitanAtTarget("<=1") || TitanBossBar() && A_TickCount - Max(hpAt, t1) < TitanBossIdle()
                 tgtAt := 0
             else if !tgtAt
                 tgtAt := A_TickCount
@@ -568,7 +574,8 @@ TitanOpening(&over) {
                 Log("  Titan: leg 2 after the search: " stopCnt " left")
             }
         }
-        if cfg["titanDim"] = "Giant" && cfg["titanHard"] = "1" && i <= 12 {
+        ; (Giant Dimension only: the counts were learned on Giant Nightmare; the Extreme Titan map has other waves)
+        if cfg["titanDim"] = "Giant" && cfg["titanHard"] = "1" && DimKind() = "giant" && i <= 12 {
             global titanDead
             c := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
             cp := prevCnt = "12-13" ? 13 : IsInteger(prevCnt) ? Integer(prevCnt) : -1
@@ -1018,8 +1025,8 @@ TitanRun(fresh) {
         }
         ; The game moves the respawn point forward as the run progresses. Boss bar up (only the boss is left) -> walk to it and
         ; fight. No bar -> reset; from the pillars respawn the straight bridge leads through the last group to the boss.
-        noBar := A_TickCount - (fresh ? 0 : 60000), bossHitAt := 0, bossSeenAt := 0, bossLogged := false, resets := cfg["titanHard"] = "1" ? 2 : 99
-        while running && over = "" && A_TickCount - t0 < TITAN_MAX {
+        noBar := A_TickCount - (fresh ? 0 : 60000), bossHitAt := 0, bossSeenAt := 0, bossLogged := false, resets := TitanLives() ? 2 : 99
+        while running && over = "" && A_TickCount - t0 < TitanMaxMs() {
             if TitanBossBar() {
                 noBar := A_TickCount
                 ; the distance pill overlaps the boss name and cannot be read; the HP can: full HP = not in reach yet, walk on

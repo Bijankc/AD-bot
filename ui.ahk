@@ -1787,7 +1787,7 @@ PageXdim2() {
     l := FrzGet("xcyc", XdimCycle), mp := FrzGet("xpos0", XdimPos), id := l[mp]
     SRow(rx, y0, cw, "Today's map", "Day " mp " of " l.Length ". Move it if the bot counts wrong", 140, lk ? why : "")
     Stp2(rx, y0, cw, XdimName(id), XdimShift.Bind(-1), XdimShift.Bind(1), "xdmap", lk)
-    has := FileExist(DimDir("xdim", true) "log.txt") ? "recorded" : "not recorded yet"
+    has := id = "titan" ? "the Giant route (titan.ahk)" : FileExist(DimDir("xdim", true) "log.txt") ? "recorded" : "not recorded yet"
     SRow(rx, y0 + RH2 * 2, cw, "Recording", XdimName(id) ": " has ". Next: " XdimName(FrzGet("xmap1", XdimMap.Bind(1))) ", " XdimName(FrzGet("xmap2", XdimMap.Bind(2))) ", " XdimName(FrzGet("xmap3", XdimMap.Bind(3))), 196, , lk)
     by := y0 + RH2 * 2 + (RH2 - 34) // 2
     Btn(rx + cw - 196, by, 96, 34, "Recorder", "xd_edit", DimEditK.Bind("xdim"), true, "", lk)
