@@ -6,6 +6,7 @@ AUTO_OFF_PTS := [[-6, 6], [54, 6], [24, -16]]    ; diamond fill (red) at offsets
 autoTries := 0, autoAt := 0, autoWinAt := 0, autoFailLogged := false, autoOnLogged := false
 autoSeen := 0                                    ; last tick with a sign of the run (ENEMIES LEFT or the Auto button)
 autoBtnAt := 0                                   ; last tick the Auto button was seen
+realFightAt := 0                                 ; last tick the ENEMIES LEFT picture itself matched (RunButtonSeen: way out of a wrong colour hit)
 
 AutoReset() {
     global autoTries, autoAt, autoWinAt, autoFailLogged, autoOnLogged, autoBtnAt
@@ -111,16 +112,21 @@ AutoRunOn(rawFight) {
     global autoSeen, autoBtnAt, fightSince
     if cfg["bossAuto"] != "1" || !BossFight()
         return rawFight
+    pic := AutoOffVisible() || AutoOnVisible()
+    if pic
+        autoBtnAt := A_TickCount                            ; only the pictures: AutoEnsure uses the colours (AutoBlind) while this is 0
+    btn := pic || RunButtonSeen()                        ; upstream 14.11: the colours too - outdated pictures must not end a running raid
     ; lobby: the run is over (or never began); ENEMIES LEFT seen here is a false hit. Not while the AUTO button shows: then
-    ; "PLAY" is a white flash in the fight (hudSeen - this tick's FightHud, see Step)
-    if LobbyPlay() {
+    ; "PLAY" is a white flash in the fight (hudSeen - this tick's FightHud, see Step). And only after 5 s with no sign of
+    ; the button (upstream 14.11: it is hidden for a moment at a death - a false PLAY then cut the raid)
+    static btnAt := 0
+    if btn
+        btnAt := A_TickCount
+    if !btn && A_TickCount - btnAt > 5000 && LobbyPlay() {
         if fightSince
             AutoRunEnd()
         return false
     }
-    btn := AutoOffVisible() || AutoOnVisible()
-    if btn
-        autoBtnAt := A_TickCount
     if rawFight || btn {
         autoSeen := A_TickCount
         return true
@@ -166,7 +172,8 @@ AutoMissingCheck() {
 ; Colour fallback (ported from upstream 64e5465 on 13.11): when neither picture matched for the first 8 s of a run (a game
 ; redraw, as on 12-13.11), the diamond is read by its colours at 8 points away from the letters: bright pink/violet = ON,
 ; dark = OFF. Checked on this PC's shots of 13.11 14:45-14:46: OFF 67, ON 137 (upstream limits: <= 105 off, >= 125 on).
-; Pressed only when it looks off for 2.5 s and the white letters are there (a results panel over the spot has none).
+; Pressed only when it looks off for 1 s (was 2.5 s; upstream 0.4.1 shortened the waits) and the white letters are there
+; (a results panel over the spot has none).
 autoBlindSince := 0, autoBlindTries := 0, autoBlindRun := 0
 AutoDiamondLevel() {
     s := 0
@@ -176,7 +183,74 @@ AutoDiamondLevel() {
     }
     return s / 24
 }
-AutoLettersWhite() => PixelSearch(&wx, &wy, AUTO_BTN[1] - 26, AUTO_BTN[2] - 14, AUTO_BTN[1] + 34, AUTO_BTN[2] + 4, 0xFFFFFF, 25)
+; The AUTO button without the pictures (upstream 0.4.1, 14.11): white letters in the middle of the diamond + its colours.
+; "on" = bright pink / violet, "off" = dark red or near black, "" = no button. Upstream counted the white letter pixels in a
+; 64x14 box (~215 OFF / ~231 ON at 100%); at 150% the letters are larger and sit higher (ON 67x10 at 704,841, OFF 48x12 at
+; 714,840 - template pixels 280 / 217 against 204 at 100%), so the box here covers both layouts and the limit is higher.
+; The diamond is read by the 8 points' mean (AutoDiamondLevel, measured on this PC at 150%: OFF 67, ON 137); the all-dark
+; rule (near-black OFF diamond) is upstream's.
+; strict (the run guards, RunButtonSeen): also upstream's per-point colours (measured on 22 shots of 14.11 at 100%: ON point 1
+; ~(250,120,180) and point 4 ~(180,150,230), OFF point 1 ~(141,72,75)). Offline on this PC's 96 shots of 14.11 (lobby, raid
+; world, Titan legs, raid ends - none with the button) the level rule alone gave 2 hits on Titan skill effects, strict none.
+; The diamond is scaled UI (only the letters are fixed-size), so its points sit at the same place at 100% and 150%.
+; AutoBlind (it presses the button) keeps the level rule, the one checked here on 13.11.
+AutoBtnByColour(strict := false) {
+    try {
+        bx := AUTO_BTN[1] - 36, by := AUTO_BTN[2] - 14, bw := 76, bh := 24
+        px := GrabPixels(bx, by, bw, bh)
+        white := 0
+        Loop bw * bh {
+            c := NumGet(px, (A_Index - 1) * 4, "uint")
+            white += (c >> 16 & 0xFF) > 215 && (c >> 8 & 0xFF) > 215 && (c & 0xFF) > 215
+        }
+        if white < 140 || white > 420                     ; a white flash / floor has far more, no button far fewer
+            return ""
+        d := []                                           ; 8 points x r, g, b
+        for p in [[0, -26], [0, 26], [31, 0], [-31, 0], [14, -20], [-14, -20], [14, 20], [-14, 20]] {
+            c := Integer(PixelGetColor(AUTO_BTN[1] + p[1], AUTO_BTN[2] + p[2]))
+            d.Push(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF)
+        }
+        m := 0
+        for v in d
+            m += v
+        m := m / d.Length
+        dark := true                                      ; the near-black OFF diamond: all 8 points dark
+        Loop 8
+            dark := dark && Max(d[A_Index * 3 - 2], d[A_Index * 3 - 1], d[A_Index * 3]) < 70
+        if m >= 125 && (!strict || d[1] > 200 && d[3] > 120 && d[2] < 170 && d[12] > 180)      ; point 1 pink, point 4 violet
+            return "on"
+        if dark
+            return "off"
+        if m <= 105 && (!strict || d[1] >= 90 && d[1] <= 200 && d[1] - d[2] >= 40 && d[1] - d[3] >= 40)   ; point 1 dark red
+            return "off"
+    }
+    return ""
+}
+
+; any sign of the AUTO button (pictures or colours): it exists only inside a run - never the lobby (upstream 0.4.1).
+; Way out: the colours alone, seen for 10 min with no fight recognised, are not trusted any more (logged once) until they go
+; away - a wrong colour hit outside a run must not stop the bot for ever.
+RunButtonSeen() {
+    static colSince := 0, distrust := false, lastCall := 0, lastRes := false
+    if A_TickCount - lastCall < 200                       ; called 2-3 times per tick: one look per 0.2 s is enough
+        return lastRes
+    gap := A_TickCount - lastCall, lastCall := A_TickCount
+    if FightHud()                                         ; the pictures with the non-white check (white flashes)
+        return lastRes := true
+    if AutoBtnByColour(true) = "" {
+        colSince := 0, distrust := false
+        return lastRes := false
+    }
+    if A_TickCount - realFightAt < 60000 || !colSince || gap > 5000
+        colSince := A_TickCount                           ; a fight is seen (or the first sighting / after a long pause): the colours are a real run
+    if !distrust && A_TickCount - colSince > 600000 {
+        distrust := true
+        Log("WARNING: the AUTO button colours were seen for 10 min without a fight - not trusting them now")
+        Screenshot("auto_colour_stuck")
+    }
+    return lastRes := !distrust
+}
+
 AutoBlind(kind) {
     global autoBlindSince, autoBlindTries, autoBlindRun, autoAt, autoOnLogged
     if autoBlindRun != fightSince {
@@ -185,7 +259,7 @@ AutoBlind(kind) {
         Screenshot("auto_blind")
     }
     m := AutoDiamondLevel()
-    st := !AutoLettersWhite() ? "" : m >= 125 ? "on" : m <= 105 ? "off" : ""
+    st := AutoBtnByColour()
     if st = "on" {
         autoBlindSince := 0
         if !autoOnLogged || autoBlindTries {
@@ -200,7 +274,7 @@ AutoBlind(kind) {
     }
     if !autoBlindSince
         autoBlindSince := A_TickCount
-    if A_TickCount - autoBlindSince < 2500 || A_TickCount - autoAt < 3000
+    if A_TickCount - autoBlindSince < 1000 || A_TickCount - autoAt < 3000
         return
     if autoBlindTries >= 3 && A_TickCount - autoAt < 15000
         return
@@ -216,7 +290,9 @@ AutoEnsure() {
     if A_TickCount - autoAt < 1500                         ; give the click time to show
         return
     kind := lastEntered = "speed" ? "Speed Raid" : lastEntered = "infinity" ? "Infinity" : "raid"
-    if !autoBtnAt && fightSince && A_TickCount - fightSince >= 8000 {   ; no picture matched in this run: the colours
+    ; upstream 0.4.1 (players: "~15 s until Auto is pressed"): the colours after 3 s without a picture (was 8 s).
+    ; The pictures, when they match, take over (autoBtnAt)
+    if !autoBtnAt && fightSince && A_TickCount - fightSince >= 3000 {   ; no picture matched in this run: the colours
         AutoBlind(kind)
         return
     }

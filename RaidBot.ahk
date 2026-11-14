@@ -1258,6 +1258,9 @@ Step() {
     h := ENEMIES_HOME
     inFight := FindImg("enemies_left.png", &x, &y, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF")
         || FindImg("enemies_left.png", &x, &y, b[1], b[2], b[3], b[4], "*80 *TransFF00FF")
+    global realFightAt
+    if inFight
+        realFightAt := A_TickCount                        ; the raw ENEMIES LEFT match (RunButtonSeen trusts the AUTO colours while fights are seen)
     ; the game's AUTO button is a fight too (see FightHud): ENEMIES LEFT misses on bright floors, and with it on screen
     ; a PLAY match is a white AOE flash, not the lobby
     global hudSeen := FightHud(), tickNo
@@ -1275,6 +1278,9 @@ Step() {
     if inFight && !hudSeen && gfQueuedAt && A_TickCount - gfQueuedAt < 900000 && SecOfHour() >= 3000
         inFight := false
     inFight := inFight || hudSeen
+    ; upstream 14.11: the AUTO colours keep a running Infinity run, so outdated pictures do not cut it (they never start one)
+    if !inFight && lastEntered = "infinity" && fightSince && AutoBtnByColour(true) != ""
+        inFight := true
     ; виходимо з Infinity на рейд, а ми вже в лобі (видно PLAY): це не бій. 29.10 22:00 і 23:00 бот після LEAVE
     ; у лобі 12 min тиснув Esc-R-Enter - на меню Esc хибно "бачив" ENEMIES LEFT, "липкий" бій не закінчувався
     ; 4.11 22:34: start in the lobby with goal infinity and lastEntered=infinity from the ini: the pink lobby matched ENEMIES LEFT,
@@ -1283,7 +1289,7 @@ Step() {
     if !hudSeen && (lastEntered = "infinity" && goal != "infinity" || cfg["bossAuto"] = "1" && BossFight()
             || !fightSince || A_TickCount - fightSince < 20000)
             && (inFight || A_TickCount - lastFight < FIGHT_STICKY)
-            && LobbyPlay() {
+            && LobbyPlay() && !RunButtonSeen() {             ; upstream 14.11: nor the AUTO colours (pictures outdated by a game update)
         if inFight || A_TickCount - lastFight < FIGHT_STICKY - 1000 {
             SetStatus("lobby (PLAY visible) - not a fight, not pressing Esc-R-Enter")
             Log("  lobby check: hudSeen " hudSeen ", FightHud now " FightHud() " (" FightHudWhy() ")")
@@ -1414,10 +1420,13 @@ Step() {
                 RestartRoblox("raid takes too long", , 60000)
                 return
             }
-            if inFight && RespawnScreen()
+            if lastEntered = "speed" && SpeedLeave()        ; upstream 14.11: LEAVE at once instead of the ~15 s teleport countdown
+                return
+            ; upstream 14.11: the countdown at the start of a raid looks like Respawn - before Auto is on, keep pressing it
+            if inFight && autoOnLogged && RespawnScreen()
                 SetStatus("death: waiting for respawn (Auto stays on)")
             else {
-                if A_TickCount - fightSince > 2000
+                if A_TickCount - fightSince > 500                 ; upstream 14.11 (players: "~15 s until Auto is pressed"): was 2 s
                     AutoEnsure()
                 AutoMissingCheck()
                 SetStatus((lastEntered = "speed" ? "Speed Raid" : "raid") ": Auto, waiting for the end")
@@ -1443,7 +1452,7 @@ Step() {
         ; the game's Auto walks and fights; the bot only turns Auto back on when it is seen off (after a death or a wave)
         if cfg["infFullAuto"] = "1" && lastEntered = "infinity" {
             autoOffAt := 0                                  ; never the old "Auto for 5 s, then off"
-            if inFight && A_TickCount - fightSince > 2000
+            if inFight && A_TickCount - fightSince > 500             ; upstream 14.11: was 2 s (players: Auto pressed late)
                 AutoEnsure()
             SetStatus("Infinity: the game's Auto plays")
             return
@@ -1631,6 +1640,18 @@ Step() {
     }
     if goal = "none" {                                                    ; режими вимкнені: меню не чіпаємо
         SetStatus("modes disabled, waiting for a fight")
+        return
+    }
+    ; upstream 14.11 (a raid closed by the bot): everything below acts on lobby / menu / party pictures - loadout, Bag, PLAY, the
+    ; modes menu, Create, Group Finder, blind clicks, Esc and restarts for an unknown screen. The AUTO button exists only inside a
+    ; run, so with it on screen any such picture is a false hit: wait. (RunButtonSeen stops trusting the colours after 10 min
+    ; with no fight seen - the bot cannot get stuck here.)
+    if RunButtonSeen() {
+        static inRunLogAt := 0
+        if A_TickCount - inRunLogAt > 60000
+            inRunLogAt := A_TickCount, Log("in a run (AUTO button on screen) - no lobby / menu actions, waiting")
+        SetStatus("in a run (AUTO button visible) - waiting")
+        unknownSince := 0
         return
     }
     if FindImg("update_logs.png", &x, &y, 200, 150, 900, 520) {                               ; вікно "UPDATE LOGS" після оновлення гри
@@ -2085,6 +2106,27 @@ LeaveInfinity() {
     return true
 }
 
+; upstream 0.4.1: Speed Raid results (the REWARDS panel with LEAVE at the same place as in Infinity): press LEAVE as soon as the
+; rewards are read (or 3 s after the button shows) instead of waiting ~15 s for "Teleporting in N". The raid results have no
+; LEAVE. Only the LEAVE picture triggers it, never with the AUTO button on screen (FightHud: a white flash in the fight)
+SpeedLeave() {
+    static seenAt := 0, pressAt := 0
+    if hudSeen || !FindImg("leave.png", &x, &y, 1000, 680, 1450, 840) && !FindImg("leave.png", &x, &y, 1000, 680, 1450, 840, "*110 *TransFF00FF") {
+        seenAt := 0
+        return false
+    }
+    if !seenAt
+        seenAt := A_TickCount
+    if !infLootDone && A_TickCount - seenAt < 3000 || A_TickCount - pressAt < 4000
+        return true                                       ; rewards are still being read / the click needs time to show
+    pressAt := A_TickCount
+    Log("Speed Raid results: pressing LEAVE")
+    SetStatus("Speed Raid results: pressing LEAVE")
+    ClickXY(x + 90, y + 24)
+    ParkMouse()
+    return true
+}
+
 ; ------------------------ Допоміжні функції ------------------------
 ; знімок основного екрана в SHOTDIR (PNG через GDI+); понад SHOT_MAX найстаріші знімки видаляємо
 Screenshot(tag, sx := 0, sy := 0, w := SCR_W, h := SCR_H) {
@@ -2153,6 +2195,10 @@ FindImg(name, &x, &y, x1 := 0, y1 := 0, x2 := SCR_W, y2 := SCR_H, opts := "") {
         try found := ImageSearch(&x, &y, x1, y1, x2, y2, opts " " alt)
     ; "_3": a second variant (7.11: card_gem_2.png was already taken, the 150% screen needed one more)
     alt := IMGDIR StrReplace(name, ".png", "_3.png")
+    if !found && FileExist(alt)
+        try found := ImageSearch(&x, &y, x1, y1, x2, y2, opts " " alt)
+    ; "_4": upstream's picture where its file name is taken here by another one (auto_off/auto_on of 14.11, leave_2 of 0.4.1)
+    alt := IMGDIR StrReplace(name, ".png", "_4.png")
     if !found && FileExist(alt)
         try found := ImageSearch(&x, &y, x1, y1, x2, y2, opts " " alt)
     if found && BORDER.Has(name) && !BorderOk(name, x, y) {
