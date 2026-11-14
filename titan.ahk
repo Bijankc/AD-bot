@@ -504,13 +504,17 @@ TitanBossHurt() {
 ; step forward. At most 5 min; false = the run ended meanwhile (over) or the bot was stopped
 TitanXBoss(&over, leg) {
     t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0, first := "", hitAt := 0, shot20 := false, lowPrev := ""
+    nxt := leg < TITAN_LEGS.Length ? TITAN_LEGS[leg + 1][1] : "a"
+    stepKey := InStr(" w a s d ", " " nxt " ") ? nxt : "a"      ; the next leg's direction
     Log("  Titan: leg " leg ": boss bar up - fighting it here before the route goes on (Extreme)")
     Screenshot("xboss_leg" leg)                          ; 14.11: where the boss stands when its bar shows (it was out of reach)
     ; 14.11 16:23-16:37 (live): from the stops at legs 5-7 the boss was never in reach (HP full for 3 x 5 min). Not hit in
     ; 45 s = go on with the route (the reset + walk after the route killed it once, 16:09); once hit, fight it to the end
     while running && A_TickCount - t < 300000 {
-        if !hitAt && A_TickCount - t > 45000 {
-            Log("  Titan: boss not hit in 45 s at leg " leg " - out of reach, the route goes on")
+        ; user 14.11 (watching): the boss is reached by the long A legs after the first waves; standing at a stop it is out of
+        ; reach - so not hit in 12 s = the route goes on (its next leg walks on toward it)
+        if !hitAt && A_TickCount - t > 12000 {
+            Log("  Titan: boss not hit in 12 s at leg " leg " - the route goes on toward it")
             return running
         }
         if !shot20 && A_TickCount - t > 20000
@@ -548,11 +552,12 @@ TitanXBoss(&over, leg) {
                 last := hp[1], hpAt := A_TickCount
             }
         }
-        if goneAt = 0 && A_TickCount - hpAt > 8000 {
+        ; knocked away from it (HP not falling 8 s after it was hit): a step the way the route goes on (user: W walked straight
+        ; into the railing - with Shift Lock on W is the camera's front, the path goes left, A)
+        if hitAt && goneAt = 0 && A_TickCount - hpAt > 8000 {
             steps++
-            SetStatus("Titan: boss not hit - stepping toward it (" steps ")")
-            TitanSteer()
-            HoldKey("w", 1200)
+            SetStatus("Titan: boss not hit - stepping " stepKey " toward it (" steps ")")
+            HoldKey(stepKey, 1200)
             hpAt := A_TickCount
         } else
             SetStatus("Titan: boss at leg " leg " (" (A_TickCount - t) // 1000 " s, HP " (last != "" ? last : "?") ")")
