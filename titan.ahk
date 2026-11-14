@@ -499,6 +499,53 @@ TitanBossHurt() {
     return false
 }
 
+; Extreme Titan boss at a route stop: every skill until its bar is gone 5 s (a flash can hide it for a moment). Knocked away
+; (user: the tanky boss pushes the character around) = its HP not falling for 8 s: steer to a distance marker if one shows and
+; step forward. At most 5 min; false = the run ended meanwhile (over) or the bot was stopped
+TitanXBoss(&over, leg) {
+    t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0
+    Log("  Titan: leg " leg ": boss bar up - fighting it here before the route goes on (Extreme)")
+    while running && A_TickCount - t < 300000 {
+        if TitanRevive() {
+            if !TitanWait(1500, &over)
+                return false
+            continue
+        }
+        if !TitanBossBar() {
+            goneAt := goneAt || A_TickCount
+            if A_TickCount - goneAt >= 5000
+                break
+        } else
+            goneAt := 0
+        if A_TickCount - hpReadAt >= 1500 {
+            hpReadAt := A_TickCount
+            if (hp := TitanBossHpRead()) && hp[1] != last
+                last := hp[1], hpAt := A_TickCount
+        }
+        if goneAt = 0 && A_TickCount - hpAt > 8000 {
+            steps++
+            SetStatus("Titan: boss not hit - stepping toward it (" steps ")")
+            TitanSteer()
+            HoldKey("w", 1200)
+            hpAt := A_TickCount
+        } else
+            SetStatus("Titan: boss at leg " leg " (" (A_TickCount - t) // 1000 " s, HP " (last != "" ? last : "?") ")")
+        for k in SKILL_KEYS {
+            if !running
+                return false
+            Send "{" k " down}"
+            Sleep 50
+            Send "{" k " up}"
+            Sleep 40
+        }
+        over := TitanOver()
+        if over != ""
+            return false
+    }
+    Log("  Titan: boss " (TitanBossBar() ? "still up after 5 min" : "dead") " at leg " leg " (" (A_TickCount - t) // 1000 " s, " steps " steps toward it)")
+    return running
+}
+
 ; the boss HP text under its bar: [cur, max] as shown, or 0. 14.11 live (Extreme Titan): the bar reads "687.50M/687.50M" -
 ; the old digits-only pattern never matched, so the bot took the boss as never hit, kept "walking on" past it and skipped it
 TitanBossHpRead() {
@@ -554,6 +601,11 @@ TitanOpening(&over) {
         SetStatus("Titan: clearing after leg " i)
         tgt := cfg["titanDim"] = "Giant" && IniRead(INI, "raid", "titanFastStops", "1") = "1" ? TITAN_LEG_TARGET.Get(i, "") : ""
         if !TitanClear(&over, tgt)
+            return false
+        ; 14.11 16:06 (live, Extreme Titan): the boss came at leg 5 as on Giant but is much tankier; the route walked legs 7-17 away
+        ; from it alive, the bot then "walked on" the wrong way, and the run timed out. Extreme: no leg after a stop while the boss
+        ; bar is up - fight it here (TitanXBoss), then the later legs lead through the next stage as on Giant
+        if DimXTitan() && TitanBossBar() && !TitanXBoss(&over, i)
             return false
         prevCnt := stopCnt ?? "", stopCnt := TitanCount()
         Log("  Titan: leg " i " done, " stopCnt " left (" (A_TickCount - t0) // 1000 " s at this stop" (titanTargetHit ? ", target " tgt : "") ")")
