@@ -541,6 +541,20 @@ TitanOpening(&over) {
         ; - leg 2 on 8: dead at once
         ; - legs 3-12: 8 or 9 left and the same as at the stop before (no kills): dead (cleared runs never repeat 8/9; 13 does)
         ; - leg 4 on 8+ with no kill at leg 4 (13.11 / 14.11 01:55)
+        ; 14.11 06:00-06:15: leg 2 died at every titanLeg1Extra (+250..+1000): where leg 1 ends varies from run to run. The
+        ; count is the only sure sign of reaching the stairs (the bridge group starts dying), so leg 2 on 8 searches: short
+        ; steps forward-right (the usual case: against the wall short of the stairs), then back-right (overshot into the tunnel)
+        if cfg["titanDim"] = "Giant" && i = 2 && stopCnt = "8" {
+            n := TitanStairsSearch(&over)
+            if over != ""
+                return false
+            if n != "" {                                  ; found: finish the bridge group as a normal stop would
+                if !TitanClear(&over, "<=2")
+                    return false
+                stopCnt := TitanCount()
+                Log("  Titan: leg 2 after the search: " stopCnt " left")
+            }
+        }
         if cfg["titanDim"] = "Giant" && cfg["titanHard"] = "1" && i <= 12 {
             global titanDead
             c := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
@@ -672,6 +686,31 @@ TitanToTeleport() {
     }
     Log("  Titan: TELEPORT " (seen ? "label still seen after " steps " steps" : "label not found") " - timed legs go on")
     return false
+}
+
+; leg 2 ended on 8 (short of the stairs or past them): probe until the count drops. Returns the new count ("" = not found)
+TitanStairsSearch(&over) {
+    t0 := A_TickCount
+    probes := [["w", 400, "d", 700], ["w", 400, "d", 700], ["w", 500, "d", 700], ["s", 1300, "", 0],
+               ["s", 400, "d", 700], ["s", 400, "d", 700], ["s", 500, "d", 700]]
+    for k, p in probes {
+        TitanLegWalk([p[1], p[2], []])
+        if p[3] != ""
+            TitanLegWalk([p[3], p[4], []])
+        w := A_TickCount
+        while running && A_TickCount - w < 2500 {             ; the skills reach about as far as at a stop
+            if !TitanAttack(&over)
+                return ""
+            Sleep 200
+        }
+        c := TitanCount()
+        if IsInteger(c) && c < 8 {
+            Log("  Titan: leg 2 search: " c " left after probe " k " (" (A_TickCount - t0) // 1000 " s)")
+            return c
+        }
+    }
+    Log("  Titan: leg 2 search: still " TitanCount() " after " probes.Length " probes")
+    return ""
 }
 
 ; One route leg: optional skill 3 boost first (5th value), keys held for leg[2] ms, presses at their ms. Returns the walk's start.
