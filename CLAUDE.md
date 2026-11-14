@@ -206,6 +206,12 @@ pillar, boss untouched), Death 2 of 2 (reached the boss once, 483M/550M left; a 
 Extreme on the Titan map plays the titan.ahk Giant route (`DimXTitan`, lives, 15 min, boss idle 10 s: the boss is tankier and
 knocks the character back, user), a finisher after recordings (`DimFinish`), and fight checkpoints (Recorder `cnt` rows,
 `DimCheckpoints`/`DimCheckpoint`). Death has only Nightmare. Recordings made before 14 Nov 16:00 have no checkpoints.
+Evening 14 Nov (parked by the user for weekend token farming; settings back to Giant + raids): re-recorded Death and Extreme
+Titan with counts (32 / 20 checkpoints). Death replay reached 191 s of 371 with checkpoints holding it in step, then 3 enemies
+out of reach (steps added since, untested). The wall climb was Shift Lock: recordings can start with it on - `DimShiftStart`
+infers it (longest stretch between Shift presses = the run, Shift Lock on), `; shiftlock 1|0` overrides. Extreme Titan route:
+boss reached and killed at leg 6 once (wait at the 2nd boss check, A/W/S steps), then 2 enemies were left from leg 9 (a search
+there was planned, not built). Boss HP reads as `687.50M` (`TitanBossHpRead`). A recording with `cnt` rows replaces the route.
 Test scripts: always `//ErrorStdOut`, `#Warn All, Off` and `#NoTrayIcon`, written with the Write tool (shell quoting broke
 backslashes once), so no dialog ever pops up on the user's screen.
 
