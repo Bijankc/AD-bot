@@ -472,7 +472,7 @@ titanBossHp := ""                                 ; last boss HP read by TitanBo
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
 TITAN_LEG1_TRY := [0]                             ; titanLeg1Extra cycling is off since TitanLeg1Walk times leg 1 from the first movement
 TITAN_STAIRS_SEARCH := false
-TITAN_LEG12_SKILLS := "2"                       ; skills at the stops of legs 1-2 (no 1: it may lunge)
+TITAN_LEG12_SKILLS := "2,1"                     ; skills at the stops of legs 1-2 (14.11 10:19-10:33 "2" alone: 6 of 6 still died)
 TITAN_LEG1_MOVE := false
 TITAN_MOVE_DIFF := 18                             ; mean grey change on the sample grid that means the view is moving
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity

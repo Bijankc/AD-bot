@@ -152,6 +152,10 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   not the second time), a new Dimension instead of RETRY, `titanLeg1Extra` +250..+1000 (the same value passes some runs and
   fails others; +1000 overshoots into the tunnel), timing leg 1 from the first movement (`TITAN_LEG1_MOVE`, always 360-390 ms,
   so no freeze), a count-driven stairs search (`TITAN_STAIRS_SEARCH`: reached the group off the route, then 10:00 timeouts).
+  Also tried later on 14 Nov, still dead: leg 1 -500 ms, legs 1-2 with skill 2 only (`titanLeg12Skills`), daylight (09:57-10:33
+  every run). A 10:33 shot had the character against the right wall still near the start (lamp post in view), so leg 1 barely
+  moved; other shots had it short, long or right with the same timing. Suspects: a game update to the map, or the giants'
+  knockback at the leg-1 stop. Likely fix: record legs 1-2 (or the whole route) again with the user's character.
   User (watching): leg 1 goes too far ahead and leg 2 bumps the wall. What helps now: dead runs end at once (leg 2 on 8,
   8/9 twice, any count but 12/13/0/1 three stops running, 8+ with no kill at leg 4), cost about 1:20 each.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
