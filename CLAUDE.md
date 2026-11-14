@@ -147,9 +147,13 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   the wall short of the stairs) in most runs, as on 13 Nov 04:00-08:00. After the 04:10 restart every run cleared again. The
   preventive 2 h restart had never fired (window now from minute 7), and 2 failed or dead runs in a row restart a Roblox that
   has run 60+ min (`TitanResults`).
-- **Leg 1 reach drifts** (14 Nov): the same 5.7 s of W ended short at night (beside the walkway wall; leg 2's D then hit the
-  wall: 8 left, a dead run), Roblox restarts and new Dimensions did not help. `titanLeg1Extra` (raid.ini, ms) lengthens leg 1:
-  +1000 overshot into the tunnel, +500 cleared. Two leg-2 deaths in a row move it to the next of `TITAN_LEG1_TRY`.
+- **Night leg-2 deaths: unsolved** (13 Nov 04:00-08:00, 14 Nov from 03:00). Leg 2's D ends against a wall with the bridge group
+  (8) out of reach, while the same route clears all day. Tried on 14 Nov, none fixed it: Roblox restart (helped ~4 runs once,
+  not the second time), a new Dimension instead of RETRY, `titanLeg1Extra` +250..+1000 (the same value passes some runs and
+  fails others; +1000 overshoots into the tunnel), timing leg 1 from the first movement (`TITAN_LEG1_MOVE`, always 360-390 ms,
+  so no freeze), a count-driven stairs search (`TITAN_STAIRS_SEARCH`: reached the group off the route, then 10:00 timeouts).
+  User (watching): leg 1 goes too far ahead and leg 2 bumps the wall. What helps now: dead runs end at once (leg 2 on 8,
+  8/9 twice, any count but 12/13/0/1 three stops running, 8+ with no kill at leg 4), cost about 1:20 each.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
   (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 6 ≥12 (no leg 5: its count reads 0 before the boss shows), 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
   (log "..., target <=8"). Legs 11-12 (`"boss"`): 1 left and the boss HP unchanged `TITAN_BOSS_IDLE` (4 s) or no bar = move on; a falling HP keeps
