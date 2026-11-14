@@ -2562,7 +2562,9 @@ ListWheel(dir, n, gap := 25) {
 }
 
 ; поточний loadout з кнопки "Loadout N" у відкритому Bag (0 - не прочитали: Bag не відкритий)
-ReadLoadout() => RegExMatch(OcrRegion(LOADOUT_BOX), "i)Load\w*\s*(\d)", &m) ? Integer(m[1]) : 0
+; upstream 0.4.1: the game misspells the button "Loudout N", and OCR can glue the 1 to the word ("Loudoutl V"):
+; Load/Loud/Lod, then l / I / | / ! right after the word are read as 1
+ReadLoadout() => RegExMatch(OcrRegion(LOADOUT_BOX), "i)Lo[au]?d\w*?\s*([\dlI|!])(?!\w)", &m) ? (IsDigit(m[1]) ? Integer(m[1]) : 1) : 0
 
 ; Поставити loadout n (Bag -> список угорі -> рядок). Стан пам'ятаємо, тож Bag відкриваємо лише при зміні;
 ; якщо не вийшло - пауза (щоб не застрягти в лобі): Bag did not open (телепорт, вікно гри) - 1 min,
