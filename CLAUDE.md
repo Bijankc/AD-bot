@@ -158,9 +158,12 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   knockback at the leg-1 stop. Likely fix: record legs 1-2 (or the whole route) again with the user's character.
   User (watching): leg 1 goes too far ahead and leg 2 bumps the wall.
   **Lead (14 Nov 11:30):** it cleared again at once (13 of 13, leg 2 now ends on 4) after the user moved the game to the
-  external monitor (100%, 1920x1017) at 10:36. At night the user keeps the laptop screen (150%) off or dimmed so the light
-  does not keep them awake. Suspect: Roblox times movement differently when its display is off. `watch.ahk` now logs
-  "display on/dimmed/off" (GUID_CONSOLE_DISPLAY_STATE) to check this against the next night's runs. What helps now: dead runs end at once (leg 2 on 8,
+  external monitor (100%, 1920x1017) at 10:36. At night the user closes the laptop lid (game on the laptop's 150% layout,
+  no monitor, the light keeps them awake). **Correction (user):** the lid was closed all night, and runs cleared with it
+  closed from 23:30 to 02:55, so "display off" alone does not explain it. Still open: the 150% layout vs 100%, or something
+  that changes over the night (the failures began about 3.5 h after Roblox started, but restarts did not help). Test that
+  separates them: a daytime run on the laptop screen at 150%. `watch.ahk` logs "display on/dimmed/off"
+  (GUID_CONSOLE_DISPLAY_STATE) to line up with the runs. What helps now: dead runs end at once (leg 2 on 8,
   8/9 twice, any count but 12/13/0/1 three stops running, 8+ with no kill at leg 4), cost about 1:20 each.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
   (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 6 ≥12 (no leg 5: its count reads 0 before the boss shows), 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on
