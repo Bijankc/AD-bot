@@ -224,10 +224,10 @@ rdResetCombo := 0        ; ресетів без Combo за забіг
 lastNo5Reset := 0        ; коли востаннє ресетили персонажа без скіла 5
 no5Pending   := false    ; портрет змінився після респавну, вже обробленого по відліку: скіли нового персонажа ще треба перевірити
 lastLoadoutWarn := 0     ; коли востаннє писали УВАГА про рейд без loadout 1
-sessStart := 0           ; tick of the bot start (for the session length in the RUN SUMMARY line)
 pickFails := 0, pickFailHour := "", pickMissAt := 0   ; PickRaidByName: misses of this hour's raid (reset in Start)
 sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0
     , "titanRuns", 0, "titanCleared", 0, "titanGems", 0)   ; підсумок поточного запуску бота
+GEM_KEYS := ["raidGems", "speedGems", "titanGems"], TOKEN_KEYS := ["raidTokens", "speedTokens"]   ; HUD 2.0 Stats / Home: all modes together
 FIGHT_STICKY := 15000    ; скільки ms після цього ще битися, якщо екран не розпізнано
 hudSeen    := false      ; this tick the game's AUTO button was on screen (= a fight, see FightHud)
 tickNo     := 0          ; Step calls, so a check made twice in one tick counts once (LobbyPlay)
@@ -391,6 +391,7 @@ if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: ли�
 #Include auto_boss.ahk
 #Include rewards.ahk
 #Include titan.ahk
+#Include summary.ahk
 #Include watch.ahk
 
 ; "start" or "fight" - start without F1. Not right here: the rest of this file (screen points such as AUTO_BTN once lived
@@ -816,7 +817,7 @@ StartupChecks() {
 }
 
 Start() {
-    global running, fightSince, infDrop, curLoadout, loadoutChecked, pickFails, pickFailHour, pickMissAt, sessStart
+    global running, fightSince, infDrop, curLoadout, loadoutChecked, pickFails, pickFailHour, pickMissAt
     global problemNote, problemNoted, safeBan, safeStrikes, safePending, safePauses, safePauseAt
     pickFails := 0, pickFailHour := "", pickMissAt := 0
     problemNote := "", problemNoted := Map()
@@ -831,7 +832,7 @@ Start() {
     curLoadout := 0                                      ; поки бот стояв, loadout могли змінити вручну
     for k in sess                                         ; новий запуск - новий підсумок
         sess[k] := 0
-    sessStart := A_TickCount
+    SessBegin()                                           ; summary.ahk: session clock, the old summary window closes
     Log("start v" APP_VERSION ", order: " cfg["order"] (cfg["skillsOff"] != "" ? ", disabled: " cfg["skillsOff"] : "")
         . ", loadouts=" cfg["loadouts"] ", raid=" cfg["raid"] ", infinity=" cfg["infinity"] ", speed=" cfg["speed"]
         . ", raidEntry=" cfg["raidEntry"] ", soloRaid=" cfg["soloRaid"] ", resetNo5=" cfg["resetNo5"] ", infStop=" cfg["infStop"] ", bossAuto=" cfg["bossAuto"])
@@ -849,32 +850,28 @@ Start() {
     WatchdogStart()                                       ; watch.ahk: restarts the bot if it dies or blocks
 }
 
-Stop() {
-    global running, sessStart
+Stop(showSummary := true) {
+    global running
     was := running
     running := false
     SetTimer(Tick, 0)
     ReleaseKeys()
     FlushRun()
-    if was
+    if was {
+        SessEnd()
         Log(SessLogLine())
-    sessStart := 0
+    }
     Heartbeat()                                           ; "stopped": the watchdog ends instead of starting the bot again
     DllCall("SetThreadExecutionState", "uint", 0x80000000)
     try WinSetAlwaysOnTop 0, GAME                        ; Tick keeps Roblox on top only while the bot runs
     PaintRun()
     SetStatus("stopped")
     Layout()
-}
-
-; one line with this run's totals (the sess counters are reset in Start)
-SessLogLine() {
-    m := sessStart ? (A_TickCount - sessStart) // 60000 : 0
-    return "RUN SUMMARY: raid " sess["raids"] " (gems " sess["raidGems"] ", tokens " sess["raidTokens"] ")"
-        . ", speed " sess["speedRuns"] " (gems " sess["speedGems"] ", tokens " sess["speedTokens"] ")"
-        . ", Infinity " sess["infRuns"] ", Dimension " sess["titanRuns"] " (cleared " sess["titanCleared"] ", gems " sess["titanGems"] ")"
-        . ", Roblox restarts " sess["restarts"]
-        . ", session " (m // 60) "h " Format("{:02}", Mod(m, 60)) "m"
+    if was && showSummary {                               ; HUD 2.0: the session card; not after F3 / an error stop
+        SummaryShow()
+        if problemNote != ""
+            ProblemShow()                                 ; the same trouble again and again: the Setup check opens with it
+    }
 }
 
 ; відпускаємо клавіші руху (на випадок зупинки посеред патруля чи повороту)
@@ -918,21 +915,48 @@ SetStatus(text, kind := "") {
         Log(text)
 }
 
-; Hotbar (the thin strip at the top of the screen while the bot runs): status, time to the hourly raid,
-; Speed Raid state and this run's counters. Refreshed on every status change and twice a second.
+; HUD 2.0 hotbar (HotbarDraw in ui_compact.ahk) while the bot runs: goal, time to the raid, Speed Raid, status.
+; Refreshed on every status change and twice a second. The raid timer is the time to the raid's opening (raid hour 0)
 MiniUpdate() {
     left := 3600 - SecOfHour()
     sLeft := speedDue ? DateDiff(speedDue, A_Now, "Seconds") : 0
-    s := (running ? "●  " : "○  ") lastStatus
-    if running {
-        if cfg["raid"] = "1"
-            s .= "   │   Raid " Format("{:02}:{:02}", left // 60, Mod(left, 60))
-        if cfg["speed"] = "1"
-            s .= "   │   Speed " (sLeft <= 0 ? "ready" : Format("{:02}:{:02}", Min(sLeft, 5999) // 60, Mod(sLeft, 60)))
-    }
-    s .= "   │   F2 stop   │   F3 restart"
-    if miniTxt.Text != s
-        miniTxt.Text := s
+    HotbarDraw(cfg["raid"] = "1" ? ClockTxt(left) : ""
+        , cfg["speed"] = "1" ? (sLeft <= 0 ? "ready" : Format("{:02}:{:02}", Min(sLeft, 5999) // 60, Mod(sLeft, 60))) : "", lastStatus)
+}
+
+; ---- HUD 2.0 helpers (upstream 0.4.1). The raid clock of this fork is raidOfs (read from the game): upstream's raid_every.ahk
+; (raidEvery / raidMin) is not ported, so every hour is a raid hour ----
+SessSum(keys) {
+    n := 0
+    for k in keys
+        n += sess.Get(k, 0)
+    return n
+}
+DaySum(keys) {
+    n := 0
+    for k in keys
+        n += IntOr0(StatDay(k))
+    return n
+}
+TotalSum(keys) {
+    n := 0
+    for k in keys
+        n += IntOr0(IniRead(INI, "stats", k "Total", "0"))
+    return n
+}
+StopSec() => MinSec(cfg["infStop"], 57 * 60 + 30)        ; LEAVE AT, the same for every mode
+ClockTxt(sec) => sec >= 3600 ? Format("{}h{:02}", sec // 3600, Mod(sec // 60, 60)) : Format("{:02}:{:02}", Max(0, sec) // 60, Mod(Max(0, sec), 60))
+RaidHour() => Integer(FormatTime(DateAdd(A_Now, -raidOfs, "Seconds"), "H"))
+RaidKey() => RaidHourKey()
+RaidHourOk(h) => true
+RaidNextOk() => true
+; a share / private server link opened straight in the Roblox client (upstream)
+ProtoLink(link) {
+    if RegExMatch(link, "i)roblox\.com/share\?code=(\w+)", &m)
+        return "roblox://navigation/share_links?code=" m[1] "&type=Server"
+    if RegExMatch(link, "i)roblox\.com/games/(\d+).*[?&]privateServerLinkCode=(\w+)", &m)
+        return "roblox://experiences/start?placeId=" m[1] "&linkCode=" m[2]
+    return link
 }
 
 FightLog(kind, text) {
@@ -1196,7 +1220,7 @@ Tick() {
             badPos++, badSince := A_TickCount
             if badPos > 4 {                                   ; taskbar on the left/right or a second monitor: moving does not help
                 Log("ERROR: the Roblox window cannot be placed at " GAME_X "," GAME_Y " (client " cx "," cy ", w=" cw "). Put the taskbar at the bottom.")
-                Stop()
+                Stop(false)
                 MsgBox "Roblox cannot be placed correctly (client " cx "," cy ", width=" cw ").`n`nPut the Windows taskbar at the bottom of the screen and start the bot again.", "AD Bot", "Icon! T30"
                 return
             }
