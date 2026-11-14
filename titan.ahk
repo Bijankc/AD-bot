@@ -65,7 +65,9 @@ TITAN_COUNTS := Map("33,17,30,23,14", "0", "15,20,26,24,12", "1", "28,18,29,23,1
     "38,16,31,24,13", "11", "50,13,35,24,13", "10", "48,14,35,24,14", "12", "48,14,34,24,13", "13",
     ; single digits: OCR never reads one character, so these were "?" since 12.11 (read by eye from shots, 13.11 night)
     "29,18,30,24,14", "2", "26,18,30,24,11", "7", "19,21,27,25,13", "1", "27,17,31,24,15", "4",
-    "33,18,31,24,13", "9", "30,18,30,24,13", "5", "31,17,30,23,14", "0", "29,18,29,24,13", "3")
+    "33,18,31,24,13", "9", "30,18,30,24,13", "5", "31,17,30,23,14", "0", "29,18,29,24,13", "3",
+    ; 14.11: read by OCR in the Death Dimension
+    "52,13,35,24,13", "19")
 TITAN_ZERO_WAIT := 7000                           ; 0 left for this long = really finished; 8.11 the next 13 came about 4 s after a 0
 TITAN_BIG_SKILLS := ["e", "r", "z", "x"]           ; assists and fruit powers
 CURSE_GATE_LEG := 29                              ; last stop before the TELEPORT legs: the count must be 0 here (user's run: 0 at this point)

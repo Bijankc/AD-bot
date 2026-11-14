@@ -256,6 +256,7 @@ DimRoute(kind := "", today := false) {
 ; "cnt" rows (made before this) play as before.
 DIM_CHK_IDLE := 1500
 DIM_CHK_MAX := 30000                                      ; the longest wait at one checkpoint
+DIM_CHK_BOSS := 90000                                     ; ... when it waits for 0 or a boss bar is up (user 14.11: tanky bosses)
 DimCheckpoints(r) {
     static moveNames := " w a s d "
     out := [], held := Map(), lastUp := 0, cnt := "", n := 0
@@ -266,7 +267,7 @@ DimCheckpoints(r) {
         }
         mv := (st[2] = "kd" || st[2] = "ku") && InStr(moveNames, " " StrLower(st[4]) " ")
         if mv && st[2] = "kd" && !held.Count && st[1] - lastUp >= DIM_CHK_IDLE && cnt != "" && lastUp
-            out.Push([st[1], "chk", cnt, ""]), n++
+            out.Push([st[1], "chk", cnt, StrLower(st[4])]), n++
         if mv && st[2] = "kd"
             held[StrLower(st[4])] := true
         else if mv && st[2] = "ku" {
@@ -422,11 +423,16 @@ DimRecStart(kind, armedAt, fromStart, &over) {
 
 ; one checkpoint: waits until the count is down to the recorded one (or the same print when the number is not known), at most
 ; DIM_CHK_MAX, pressing every skill once a second. Keys the recording holds (down) stay as they are. Returns the ms waited
-DimCheckpoint(sig, &over, down) {
+; user 14.11: the Death boss kills fast (keep using the moves) and the Titan miniboss pushes the character around: every skill
+; once a second, and with a boss bar up whose HP has not changed for 8 s a short step - in turn the way the recording walks next,
+; front (W) and back (S). Waiting for 0 or with a boss bar: up to DIM_CHK_BOSS
+DimCheckpoint(sig, &over, down, walkKey := "") {
     global dimDied
     want := DimCountOf(sig), t := A_TickCount, lastKeys := 0, cur := ""
-    static skip := Map()
-    while running && A_TickCount - t < DIM_CHK_MAX {
+    hpLast := "", hpAt := A_TickCount, hpReadAt := 0, steps := 0
+    walkKey := InStr(" w a s d ", " " walkKey " ") ? walkKey : "w"
+    lim := want = 0 || TitanBossBar() ? DIM_CHK_BOSS : DIM_CHK_MAX
+    while running && A_TickCount - t < lim {
         cur := TitanCount()
         c := cur = "12-13" ? 13 : IsInteger(cur) ? Integer(cur) : ""
         if want != "" ? c != "" && c <= want : EnemiesSig() = sig
@@ -438,6 +444,21 @@ DimCheckpoint(sig, &over, down) {
         if TitanResultPanels() && RegExMatch(OcrRegion([600, 700, 900, 110]), "i)LEAVE|want\s*to\s*retry") {
             over := "results"
             break
+        }
+        if TitanBossBar() {
+            lim := DIM_CHK_BOSS
+            if A_TickCount - hpReadAt >= 1500 {
+                hpReadAt := A_TickCount
+                if (hp := TitanBossHpRead()) && hp[1] != hpLast
+                    hpLast := hp[1], hpAt := A_TickCount
+            }
+            if A_TickCount - hpAt > 8000 {                ; pushed away from it
+                k := [walkKey, "w", "s"][Mod(steps, 3) + 1]
+                steps++
+                if !down.Has(k)
+                    HoldKey(k, 700)
+                hpAt := A_TickCount
+            }
         }
         if A_TickCount - lastKeys >= 1000 {
             lastKeys := A_TickCount
@@ -453,7 +474,8 @@ DimCheckpoint(sig, &over, down) {
     }
     w := A_TickCount - t
     if w >= 1000
-        Log("  " DimTitle() ": checkpoint - waited " Round(w / 1000, 1) " s for " (want != "" ? want : "print " sig) " left (now " cur ")")
+        Log("  " DimTitle() ": checkpoint - waited " Round(w / 1000, 1) " s for " (want != "" ? want : "print " sig) " left (now " cur ")"
+            . (steps ? ", " steps " steps (boss)" : ""))
     return w
 }
 
@@ -502,7 +524,7 @@ DimPlay(route, &over) {
             if !running || over != "" || dimDied
                 break
             if st[2] = "chk" {                            ; fight checkpoint: wait (clock paused, skills on) until the count is as low
-                waited := DimCheckpoint(st[3], &over, down)
+                waited := DimCheckpoint(st[3], &over, down, st[4])
                 t0 += waited                              ; everything after it comes that much later
                 if over != "" || dimDied || !running
                     break
