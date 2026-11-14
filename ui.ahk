@@ -1740,8 +1740,8 @@ PageDimension2() {
     if !lk
         Pop("pick_dim", a, 400, items, dk, PickDimName, 4)
     segItems := ["Easy", "Hard", "Nightmare"]
-    SRow(lx, y0 + RH2 * 2, cw, "Difficulty", "Picked in the Create window", SegW(segItems), lk ? why : "")
-    Seg(lx, y0 + RH2 * 2, cw, segItems, cfg["titanDiff"] = "Easy" ? 1 : cfg["titanDiff"] = "Hard" ? 2 : 3, "seg_titanDiff", PickTitanDiffI, lk)
+    SRow(lx, y0 + RH2 * 2, cw, "Difficulty", "Picked in the Create window", SegW(segItems), lk ? why : dk = "death" ? "Death has only Nightmare" : "")
+    Seg(lx, y0 + RH2 * 2, cw, segItems, dk = "death" ? 3 : cfg["titanDiff"] = "Easy" ? 1 : cfg["titanDiff"] = "Hard" ? 2 : 3, "seg_titanDiff", PickTitanDiffI, lk || dk = "death")
     hcLk := lk || dk = "halloween"                            ; the Halloween Hardcore button cannot be pressed
     SRow(lx, y0 + RH2 * 3, cw, "Hardcore", "3 lives, +1 reward; REVIVE is never pressed", 46, lk ? why : dk = "halloween" ? "Halloween has no Hardcore" : "")
     Sw2(lx, y0 + RH2 * 3, cw, cfg["titanHard"] = "1", "sw_titanHard", FlipKey.Bind("titanHard"), hcLk)

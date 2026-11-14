@@ -88,7 +88,8 @@ TitanCreate(x, y) {
         Sleep 1500
         return
     }
-    diff := cfg["titanDiff"], rowY := diff = "Easy" ? 602 : diff = "Hard" ? 653 : 700
+    ; 14.11 (user): Death has only one difficulty, Nightmare - never pick another row there, whatever titanDiff says for Giant
+    diff := DimKind() = "death" ? "Nightmare" : cfg["titanDiff"], rowY := diff = "Easy" ? 602 : diff = "Hard" ? 653 : 700
     if !InStr(OcrRegion([1120, 412, 140, 30]), diff) {
         SetStatus("Titan: choosing " diff)
         ClickXY(808, rowY)
