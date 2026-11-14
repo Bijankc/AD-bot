@@ -333,6 +333,17 @@ cfg := Map(
     "titanDiff",  IniRead(INI, "raid", "titanDiff", "Nightmare"),  ; Easy, Hard or Nightmare
     "titanDim",   IniRead(INI, "raid", "titanDim", "Giant"),     ; which dimension: Giant or Curse (routes in titan.ahk)
     "titanHard",  IniRead(INI, "raid", "titanHard", "1"),        ; Hardcore toggle of the dimension: 3 lives, +1 reward
+    ; recorded Dimensions (upstream 0.3.5-0.4.1, ported 14.11; dim_rec.ahk). dimName giant = the titan.ahk route above; any
+    ; other one of DIM_ORDER plays dimension\<name>\log.txt (Recorder 2.0) and is skipped without one
+    "dimName",    IniRead(INI, "raid", "dimName", "giant"),
+    "dimWait",    IniRead(INI, "raid", "dimWait", "2000"),       ; ms after the first enemies are seen, before a recorded run
+    "dimRetryWait", IniRead(INI, "raid", "dimRetryWait", "10000"), ; after RETRY a recorded run starts no earlier than this (ms)
+    "dimReplayWait", IniRead(INI, "raid", "dimReplayWait", "15"), ; s after RETRY when the first enemies are not seen
+    "dimShift",   IniRead(INI, "raid", "dimShift", "0"),         ; ms added to every step of a recorded run
+    "dimFight",   IniRead(INI, "raid", "dimFight", "1"),         ; skills after a recorded run while enemies are left
+    "xdim",       IniRead(INI, "raid", "xdim", "0"),             ; Extreme Dimension: today's map, when it has a recording
+    "xdimPick",   IniRead(INI, "raid", "xdimPick", "1"),         ; Extreme difficulty: 1 Easy, 2 Normal, 3 Nightmare, 4 Extreme
+    "xdimWait",   IniRead(INI, "raid", "xdimWait", "15"),        ; s after Start / RETRY before an Extreme run (the map loads)
     "sfx",        IniRead(INI, "raid", "sfx", "1"),                 ; короткі звуки кнопок
     "infStop",    IniRead(INI, "raid", "infStop", "57:30"),      ; о котрій (хв:с) виходити з Infinity
     "createFrom", IniRead(INI, "raid", "createFrom", "59:30"),    ; з котрої (хв:с) тиснути Create у рейді
@@ -375,6 +386,7 @@ if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: ли�
     cfg["fightOnly"] := "1"
 
 ; ------------------------- Interface (see ui.ahk) -------------------------
+#Include dim_rec.ahk                ; recorded Dimensions and Extreme; before ui.ahk (its constants are read by Target())
 #Include ui.ahk
 #Include auto_boss.ahk
 #Include rewards.ahk
@@ -808,6 +820,7 @@ Start() {
     global problemNote, problemNoted, safeBan, safeStrikes, safePending, safePauses, safePauseAt
     pickFails := 0, pickFailHour := "", pickMissAt := 0
     problemNote := "", problemNoted := Map()
+    global xdimMapNow := "", dimWarned := ""
     safeBan := Map(), safeStrikes := Map(), safePending := "", safePauses := Map(), safePauseAt := Map()   ; a manual start clears Safe mode
     if !setupDone {
         Log("Run the Setup check first (press Check in the window)")
@@ -1309,11 +1322,24 @@ PickTarget(&why) {
     speedWhy := cfg["speed"] != "1" ? "Speed Raid is off"
         : speedDue && DateDiff(A_Now, speedDue, "Seconds") < 0 ? "next Speed Raid at " FormatTime(speedDue, "HH:mm")
         : "Speed Raid is not started after minute " SPEED_LAST_MIN " while the raid is on"
-    if cfg["titan"] = "1" && !TitanBenched() {
-        why := speedWhy
-        return "titan"
+    ; Dimension mode (titan goal): Giant on titan.ahk's route, a recorded Dimension (dimName) or Extreme (xdim); one without a
+    ; recording is skipped and the player told (dim_rec.ahk)
+    dimOn := cfg["titan"] = "1" || cfg["xdim"] = "1"
+    if cfg["xdim"] = "1" && DimKind() != "xdim" && !XdimNearReset()  ; Extreme on, no run for today's map: the plain Dimension plays
+        DimWarnNoRun("xdim")
+    if dimOn && !TitanBenched() {
+        if DimPlayable() {
+            why := speedWhy
+            return "titan"
+        }
+        if DimKind() = "xdim" && XdimNearReset()
+            speedWhy := "Extreme: near the daily map change (" Mod(XdimIni("xdimResetUtc", "0"), 24) ":00 UTC +-" XdimIni("xdimResetGuard", "60") " min) - skipped"
+        else {
+            speedWhy := "no recorded run for " DimTitle() " - Dimension skipped"
+            DimWarnNoRun()
+        }
     }
-    if infOn || cfg["titan"] = "1" || SafeAny() {     ; Titan benched (failing runs) or Safe mode: Infinity farms meanwhile
+    if infOn || dimOn || SafeAny() {     ; Titan benched (failing runs) or Safe mode: Infinity farms meanwhile
         why := cfg["titan"] = "1" && !infOn ? "Titan keeps failing - Infinity meanwhile"
             : SafeAny() && !infOn ? "Safe mode: the other modes are paused" : speedWhy
         return "infinity"
@@ -1435,7 +1461,8 @@ Step() {
         global titanArmed
         if titanArmed && A_TickCount - titanArmed > 90000
             titanArmed := 0
-        if (inFight || TitanHud()) && !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
+        ; recorded Dimensions / Extreme start on a timer from Start / RETRY too (their HUD may not be recognised, dim_rec.ahk)
+        if (inFight || TitanHud() || titanArmed && DimRecorded()) && !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
             TitanRun(titanArmed != 0)
             return
         }
@@ -2035,6 +2062,10 @@ Step() {
     if menuOk && (goal = "infinity" || goal = "titan") && FindImg("dimension.png", &x, &y, 260, 880, 620, 990) {   ; меню режимів: у данжі (лише білі літери DIMENSION)
         if MenuLoadoutWrong(2)
             return
+        if goal = "titan" && DimKind() = "xdim" {         ; Extreme: its own card and difficulty window (dim_rec.ahk)
+            EnterExtreme()
+            return
+        }
         SetStatus("entering Dimension")
         if goal = "titan"
             SetEntered("titan")

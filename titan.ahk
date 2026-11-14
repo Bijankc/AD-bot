@@ -81,7 +81,7 @@ TITAN_MAX := 640000                               ; the game's timer is 10:00
 ; Detail window of a dimension (Create visible): must be Giant Dimension on Nightmare. One step per tick.
 TitanCreate(x, y) {
     global lastCreate
-    if !InStr(OcrRegion([1070, 350, 190, 34]), cfg["titanDim"]) {
+    if !InStr(OcrRegion([1070, 350, 190, 34]), DimWord()) {          ; dim_rec.ahk: the chosen Dimension's word (Giant, Halloween ...)
         SetStatus("Titan: wrong dimension open, going back to the list")
         ClickXY(1164, 776)
         ParkMouse()
@@ -100,7 +100,8 @@ TitanCreate(x, y) {
     ; Hardcore sits one row (82 px) above Friends Only, same switch
     static hardAt := 0
     wantOff := cfg["titanHard"] != "1", isOff := FriendsOff(x, y - 82)
-    if wantOff != isOff && A_TickCount - hardAt > 20000 {
+    ; upstream: the Halloween Hardcore button cannot be pressed - never click it there
+    if wantOff != isOff && A_TickCount - hardAt > 20000 && DimKind() != "halloween" {
         hardAt := A_TickCount
         SetStatus("Titan: Hardcore " (wantOff ? "off" : "on"))
         ClickXY(x - 90, y + 25 - 82)
@@ -120,7 +121,8 @@ PickTitan() {
     static retryAt := 0
     if A_TickCount < retryAt
         return false
-    if PickRaidByName(["", 0, cfg["titanDim"] " Dimension", "i)" cfg["titanDim"]], false)
+    global xdimMapNow := ""                           ; a plain Dimension now: the Extreme map of an earlier run is done
+    if PickRaidByName(DimRd(), false)                 ; dim_rec.ahk: Giant / Curse (titanDim) or the recorded one (dimName)
         return true
     retryAt := A_TickCount + 30000
     return false
@@ -250,7 +252,7 @@ TitanOver() {
     if titanHudReset || TitanHud() || FindImg("enemies_left.png", &ex, &ey, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF") {
         hudAt := A_TickCount
         global titanHudReset := false
-    } else if A_TickCount - hudAt > 25000
+    } else if A_TickCount - hudAt > 25000 && !DimRecorded()   ; recorded Dimensions: their HUD may not be recognised (Extreme maps)
         return "gone"
     ; 8.11: leave.png is Infinity's picture and never matched here. The results screen dims the red count, so it is read only then
     ; 13.11 23:32: the results were missed (the dimmed 0 still read as red) and the game teleported to the lobby: 75 s lost.
@@ -952,6 +954,10 @@ TitanReplay(&over) {
 
 TitanRun(fresh) {
     global titanArmed, lastFight, fightSince, infDrop, titanBossHit
+    if DimRecorded() {                                ; dim_rec.ahk: a recorded Dimension or Extreme
+        DimRecRun(fresh)
+        return
+    }
     titanBossHit := 0
     global titanLeg := 0
     global titanHudReset := true
