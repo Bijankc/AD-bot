@@ -21,7 +21,7 @@ ROOT := A_ScriptDir "\rec\"
 RUNS := A_ScriptDir "\..\runs\"
 INI := A_ScriptDir "\..\raid.ini"
 GAME := "ahk_exe RobloxPlayerBeta.exe"
-OPS := " kd ku kp mm up dn ld lu rd ru md mu x1d x1u x2d x2u wait "
+OPS := " kd ku kp mm up dn ld lu rd ru md mu x1d x1u x2d x2u wait cnt "   ; cnt: the ENEMIES LEFT print (fork, 14.11)
 BUTTONS := Map("l", "Left", "r", "Right", "m", "Middle", "x1", "X1", "x2", "X2")
 rec := false, playing := false, dir := "", held := Map(), recStart := 0, shotAt := 0, shots := 0
 steps := [], shown := 0, recMs := 0, curRow := 0, markRow := 0, mdx := 0, mdy := 0, absX := "", absY := ""
@@ -82,6 +82,50 @@ OnMessage(0x00FF, RawIn)
 SetTimer(FlushMove, 8)                                    ; 13.11: small steps (was 25 ms -> 31 ms chunks; Windows runs this one every ~16 ms)
 SetTimer(CheckHeld, 250)
 SetTimer(Drain, 250)
+; fork 14.11: the ENEMIES LEFT number while recording - a "cnt" row (its pixel print, a = print with _ for ,) each time it changes.
+; The bot waits at each walk start until the count is down to what it was then (fight checkpoints), so a slower fight does not
+; push the rest of the run out of place. Rows without a count (no red number on screen) are "none".
+SetTimer(CountTick, 300)
+cntLast := ""
+CountTick() {
+    global cntLast
+    if !rec
+        return
+    s := EnemiesSigR()
+    s := s = "" ? "none" : StrReplace(s, ",", "_")
+    if s = cntLast
+        return
+    cntLast := s
+    Add("cnt", s)
+}
+; the same print as the bot's EnemiesSig (RaidBot.ahk): red pixels of the number under ENEMIES LEFT (1842,846 48x36)
+EnemiesSigR() {
+    x0s := 1842, y0s := 846, w := 48, h := 36
+    sdc := DllCall("GetDC", "ptr", 0, "ptr")
+    mdc := DllCall("CreateCompatibleDC", "ptr", sdc, "ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "ptr", sdc, "int", w, "int", h, "ptr")
+    old := DllCall("SelectObject", "ptr", mdc, "ptr", hbm, "ptr")
+    DllCall("BitBlt", "ptr", mdc, "int", 0, "int", 0, "int", w, "int", h, "ptr", sdc, "int", x0s, "int", y0s, "uint", 0x00CC0020)
+    DllCall("SelectObject", "ptr", mdc, "ptr", old)
+    bi := Buffer(40, 0)
+    NumPut("uint", 40, "int", w, "int", -h, "ushort", 1, "ushort", 32, bi)
+    px := Buffer(w * h * 4)
+    DllCall("GetDIBits", "ptr", mdc, "ptr", hbm, "uint", 0, "uint", h, "ptr", px, "ptr", bi, "uint", 0)
+    DllCall("DeleteObject", "ptr", hbm)
+    DllCall("DeleteDC", "ptr", mdc)
+    DllCall("ReleaseDC", "ptr", 0, "ptr", sdc)
+    n := 0, x0 := w, x1 := -1, sx := 0, sy := 0
+    Loop h {
+        y := A_Index - 1
+        Loop w {
+            x := A_Index - 1
+            c := NumGet(px, (y * w + x) * 4, "uint")
+            if (c >> 16 & 0xFF) > 180 && (c >> 8 & 0xFF) < 130
+                n++, x0 := Min(x0, x), x1 := Max(x1, x), sx += x, sy += y
+        }
+    }
+    return n < 30 ? "" : (n // 4) "," x0 "," x1 "," (sx // n) "," (sy // n)
+}
 
 ; 13.11 (players: "actions get lost, worse than TinyTask"): InputHook("V") kept the typed text with the default limit of 1023 characters
 ; and then ended - after ~30 s of held W/A/S/D (auto-repeat counts too) no key was recorded any more. L0 = no text, no limit;
@@ -317,6 +361,7 @@ ToggleRec() {
         DirCreate dir
         if FileExist(dir "log.txt")                           ; the run that is there stays (an accidental F7 F7 must not wipe it)
             FileCopy dir "log.txt", dir "log.before_rec_" FormatTime(, "yyyyMMdd_HHmmss") ".txt", 1
+        global cntLast := ""
         shots := 0, recStart := NowMs(), held := Map(), steps := [], recMs := 0, shown := 0, absX := "", absY := "", mdx := 0, mdy := 0, mskip := Map(), absSeen := false
         lv.Delete()
         UpdateInfo()
@@ -435,11 +480,13 @@ KeyLabel(st) {
 Row(st, at) {
     names := Map("mm", "mouse move", "ld", "left down", "lu", "left up", "rd", "right down", "ru", "right up",
         "md", "middle down", "mu", "middle up", "x1d", "side 1 down", "x1u", "side 1 up", "x2d", "side 2 down", "x2u", "side 2 up",
-        "up", "wheel up", "dn", "wheel down", "kd", "key down", "ku", "key up", "kp", "key press", "wait", "WAIT")
+        "up", "wheel up", "dn", "wheel down", "kd", "key down", "ku", "key up", "kp", "key press", "wait", "WAIT", "cnt", "enemies")
     if st.k = "kd" || st.k = "ku" || st.k = "kp"
         label := KeyLabel(st)
     else if st.k = "wait"
         label := ""
+    else if st.k = "cnt"
+        label := st.a = "none" ? "no count" : "print " StrReplace(st.a, "_", ",")
     else
         label := st.a "," st.b                                ; mm: dx,dy; clicks and wheel: x,y
     return [Format("{:.1f}", at / 1000), st.w, names.Has(st.k) ? names[st.k] : st.k, label, st.k = "kp" ? st.h : ""]
@@ -573,7 +620,7 @@ Do(st, down) {
             Send "{" st.a " up}"
             if down.Has(st.a)
                 down.Delete(st.a)
-        case "wait", "kp":                                    ; wait: only time; kp is played in Play (needs its clock)
+        case "wait", "kp", "cnt":                             ; wait / cnt: only time; kp is played in Play (needs its clock)
         case "mm":
             MoveBy(Integer(st.a), Integer(st.b))
         default:

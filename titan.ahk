@@ -316,8 +316,10 @@ TitanKeys(stuck := false) {
 ; 12.11: after a game/Roblox update the count is drawn a little bolder ("11" = 38,16,31,24,13, was 30,15,30,23,12), every
 ; signature became "?" and the bot spent Hardcore lives on resets. An unknown signature is now read by OCR (red -> black)
 ; once and remembered for the session; the log line gives the pair for TITAN_COUNTS.
+titanLearned := Map()                              ; prints read by OCR this session (also used by dim_rec.ahk's checkpoints)
 TitanCount() {
-    static learned := Map(), failAt := Map()
+    static failAt := Map()
+    learned := titanLearned
     sig := EnemiesSig()
     if sig = ""
         return "?"

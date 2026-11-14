@@ -204,7 +204,7 @@ DimRoute(kind := "", today := false) {
         Log("  run scaled x" Round(f, 2) " for your mouse sensitivity (" file ")")
     for line in StrSplit(txt, "`n", "`r") {
         p := StrSplit(line, ",")
-        if p.Length < 3 || SubStr(line, 1, 1) = ";" || !(p[2] = "kd" || p[2] = "ku" || p[2] = "mm" || p[2] = "kp"
+        if p.Length < 3 || SubStr(line, 1, 1) = ";" || !(p[2] = "kd" || p[2] = "ku" || p[2] = "mm" || p[2] = "kp" || p[2] = "cnt"
                 || InStr(" up dn ld lu rd ru md mu x1d x1u x2d x2u ", " " p[2] " "))
             continue
         if !IsNumber(Trim(p[1])) {                        ; one bad line is skipped, not the rest of the run
@@ -214,7 +214,7 @@ DimRoute(kind := "", today := false) {
         ms := Round(Number(Trim(p[1])) * 1000)
         if p[2] = "kp" {
             hold := p.Length > 4 && IsNumber(Trim(p[5])) ? Max(0, Round(Number(Trim(p[5])))) : 0
-            r.Push([ms, "kd", p[3], ""], [ms + hold, "ku", p[3], ""])
+            r.Push([ms, "kd", p[3], p.Length > 3 ? p[4] : ""], [ms + hold, "ku", p[3], p.Length > 3 ? p[4] : ""])
         } else if p[2] = "mm" && Abs(f - 1) > 0.005 && p.Length > 3 && IsInteger(Trim(p[3])) && IsInteger(Trim(p[4])) {
             fx := Integer(Trim(p[3])) * f + cx, fy := Integer(Trim(p[4])) * f + cy
             dx := Round(fx), dy := Round(fy)
@@ -233,10 +233,49 @@ DimRoute(kind := "", today := false) {
         r[j + 1] := x
         i++
     }
+    r := DimCheckpoints(r)
     if r.Length && RegExMatch(txt, "m)^; ptr (-?\d+ -?\d+ -?\d+ \d+)", &pm)
         r.InsertAt(1, [0, "ptr", pm[1], ""])
     at := t, atSens := sens, route := r
     return route
+}
+
+; Fight checkpoints (fork 14.11, user's idea list). The Recorder 2.0 of this fork writes "cnt" rows: the ENEMIES LEFT print each
+; time it changed. A walk that starts after the character stood still for DIM_CHK_IDLE (it was fighting) gets a "chk" step just
+; before it, holding the print that was on screen then. DimPlay waits there (skills on, the clock paused) until the count is
+; that low - a fight that takes longer than in the recording no longer sends the rest of the run off. Recordings without
+; "cnt" rows (made before this) play as before.
+DIM_CHK_IDLE := 1500
+DIM_CHK_MAX := 30000                                      ; the longest wait at one checkpoint
+DimCheckpoints(r) {
+    static moveNames := " w a s d "
+    out := [], held := Map(), lastUp := 0, cnt := "", n := 0
+    for st in r {
+        if st[2] = "cnt" {
+            cnt := st[3] = "none" ? "" : StrReplace(st[3], "_", ",")
+            continue                                      ; the replay itself has nothing to do with these rows
+        }
+        mv := (st[2] = "kd" || st[2] = "ku") && InStr(moveNames, " " StrLower(st[4]) " ")
+        if mv && st[2] = "kd" && !held.Count && st[1] - lastUp >= DIM_CHK_IDLE && cnt != "" && lastUp
+            out.Push([st[1], "chk", cnt, ""]), n++
+        if mv && st[2] = "kd"
+            held[StrLower(st[4])] := true
+        else if mv && st[2] = "ku" {
+            if held.Has(StrLower(st[4]))
+                held.Delete(StrLower(st[4]))
+            if !held.Count
+                lastUp := st[1]
+        }
+        out.Push(st)
+    }
+    if n
+        Log("  recording has " n " fight checkpoints (enemy counts)")
+    return out
+}
+; a recorded print -> its number ("" = not known yet: TitanCount learns prints by OCR during the run)
+DimCountOf(sig) {
+    v := TITAN_COUNTS.Has(sig) ? TITAN_COUNTS[sig] : titanLearned.Has(sig) ? titanLearned[sig] : ""
+    return v = "12-13" ? 13 : IsInteger(v) ? Integer(v) : ""
 }
 
 ; header "; sens N" = the Roblox mouse sensitivity (x100, like camSens) of the PC that recorded it. No header = played as it is
@@ -372,6 +411,43 @@ DimRecStart(kind, armedAt, fromStart, &over) {
     return running
 }
 
+; one checkpoint: waits until the count is down to the recorded one (or the same print when the number is not known), at most
+; DIM_CHK_MAX, pressing every skill once a second. Keys the recording holds (down) stay as they are. Returns the ms waited
+DimCheckpoint(sig, &over, down) {
+    global dimDied
+    want := DimCountOf(sig), t := A_TickCount, lastKeys := 0, cur := ""
+    static skip := Map()
+    while running && A_TickCount - t < DIM_CHK_MAX {
+        cur := TitanCount()
+        c := cur = "12-13" ? 13 : IsInteger(cur) ? Integer(cur) : ""
+        if want != "" ? c != "" && c <= want : EnemiesSig() = sig
+            break
+        if RespawnScreen() && RegExMatch(OcrRegion([480, 40, 960, 140]), "i)respawn|revive|game\s*ends") {
+            dimDied := true
+            break
+        }
+        if TitanResultPanels() && RegExMatch(OcrRegion([600, 700, 900, 110]), "i)LEAVE|want\s*to\s*retry") {
+            over := "results"
+            break
+        }
+        if A_TickCount - lastKeys >= 1000 {
+            lastKeys := A_TickCount
+            for k in SKILL_KEYS
+                if !down.Has(k) {
+                    SendInput "{" k " down}"
+                    Sleep 30
+                    SendInput "{" k " up}"
+                    Sleep 20
+                }
+        }
+        Sleep 100
+    }
+    w := A_TickCount - t
+    if w >= 1000
+        Log("  " DimTitle() ": checkpoint - waited " Round(w / 1000, 1) " s for " (want != "" ? want : "print " sig) " left (now " cur ")")
+    return w
+}
+
 ; plays the steps against the start time with a 1 ms timer (nothing adds up; SendInput, as recorded). Once a second it looks
 ; for the results panels (TitanResultPanels + OCR) and the lobby: the rest of a recording must not land on RETRY / LEAVE
 DimPlay(route, &over) {
@@ -416,6 +492,13 @@ DimPlay(route, &over) {
             }
             if !running || over != "" || dimDied
                 break
+            if st[2] = "chk" {                            ; fight checkpoint: wait (clock paused, skills on) until the count is as low
+                waited := DimCheckpoint(st[3], &over, down)
+                t0 += waited                              ; everything after it comes that much later
+                if over != "" || dimDied || !running
+                    break
+                continue
+            }
             if st[2] = "ptr" {                            ; the recording PC's pointer settings for the replay (back in RouteCleanup)
                 routePtrWas := PtrNow()
                 if st[3] != routePtrWas
