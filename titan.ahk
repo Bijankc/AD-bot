@@ -466,6 +466,7 @@ TitanClear(&over, target := "") {
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
+TITAN_LEG1_TRY := [0, 500, 250, 750, 1000]       ; titanLeg1Extra values tried in turn when leg 2 keeps dying
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
@@ -547,6 +548,20 @@ TitanOpening(&over) {
             why := i = 2 && c = 8 ? "8 left after leg 2 (short of the stairs)"
                 : i >= 3 && (c = 8 || c = 9) && c = cp ? c " left after legs " i - 1 " and " i " (no kills)"
                 : i = 4 && c >= 8 && cp >= 0 && c >= cp ? c " left after leg 4 (cleared runs have 7 or fewer)" : ""
+            ; leg 1's reach drifts over the day (14.11: +0 fine until 03:00, then short; +1000 overshot into the tunnel, +500 cleared).
+            ; Two leg-2 deaths in a row at one titanLeg1Extra move it to the next of TITAN_LEG1_TRY; a pass keeps it
+            static leg1Fails := 0
+            if i = 2 && c >= 0 && c <= 2
+                leg1Fails := 0
+            else if i = 2 && c = 8 && ++leg1Fails >= 2 {
+                leg1Fails := 0
+                cur := IniRead(INI, "raid", "titanLeg1Extra", "0"), nxt := TITAN_LEG1_TRY[1]
+                for k, v in TITAN_LEG1_TRY
+                    if v = cur
+                        nxt := TITAN_LEG1_TRY[Mod(k, TITAN_LEG1_TRY.Length) + 1]
+                IniWrite nxt, INI, "raid", "titanLeg1Extra"
+                Log("  Titan: leg 2 died twice with leg 1 +" cur " ms - trying +" nxt " ms")
+            }
             if why != "" {
                 titanDead := true
                 Log("WARNING: Titan: " why " - ending this run")
