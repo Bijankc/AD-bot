@@ -1972,6 +1972,16 @@ Step() {
     ; сторож: екран довго не розпізнається (застрягле меню Esc, невідоме вікно гри).
     ; Перші 2 рази тиснемо Esc, далі по черзі хрестики відомих вікон гри (Esc їх не закриває).
     unknownSince := prevUnknown ? prevUnknown : A_TickCount
+    ; upstream 10.11: Dimension results with only LEAVE ("Teleporting in 0", the teleport hung) are not recognised -
+    ; after 20 s look at them (TitanOnlyLeave presses LEAVE, restarts Roblox if that does not help); once per 10 s
+    static onlyLeaveAt := 0
+    if lastEntered = "titan" && A_TickCount - unknownSince > 20000 && A_TickCount - onlyLeaveAt > 10000 {
+        onlyLeaveAt := A_TickCount
+        if TitanOnlyLeave() {
+            unknownSince := 0
+            return
+        }
+    }
     if A_TickCount - unknownSince > UNKNOWN_ESC {
         watchStep += 1
         if watchStep = 1 {

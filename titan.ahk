@@ -1180,6 +1180,38 @@ OcrFile(img, opts) {
     return txt
 }
 
+; upstream 10.11 (ported 14.11): Dimension results with only LEAVE and "Teleporting in 0" - the game's teleport hung (a
+; player's bot waited 10 min). RETRY is missing there, so a RETRY click does nothing. Only LEAVE for 5 s (one OCR miss of
+; RETRY must not press LEAVE) -> LEAVE (it sits at 1265,760 then); still there 25 s later -> restart Roblox.
+; false = not that screen (one OCR); true = handled
+TitanOnlyLeave() {
+    box := [450, 730, 1150, 120]
+    t0 := A_TickCount
+    while A_TickCount - t0 < 5000 {
+        txt := OcrRegion(box)
+        if !RegExMatch(txt, "i)leave") || RegExMatch(txt, "i)retry")
+            return false
+        Sleep 700
+    }
+    global titanArmed := 0
+    Log("Dimension results without RETRY (the game's teleport hung) - pressing LEAVE")
+    ClickXY(1265, 760)
+    ParkMouse()
+    t1 := A_TickCount
+    while running && A_TickCount - t1 < 25000 {
+        Sleep 2000
+        if !RegExMatch(OcrRegion(box), "i)leave") {
+            Log("  the results screen closed after LEAVE")
+            return true
+        }
+    }
+    if running {
+        Screenshot("dim_onlyleave")
+        RestartRoblox("Dimension: results without RETRY, LEAVE did not help", , 60000)
+    }
+    return true
+}
+
 ; RETRY keeps farming without the lobby; LEAVE when another mode is due
 ; 14.11 00:25: read 2.5 s after it was found, the screen was already "Teleporting"; and RETRY teleports at once (00:33), so
 ; nothing can be read after it. So: 1.2 s for the cards, the text and the gem number are captured to files, then RETRY / LEAVE
@@ -1263,5 +1295,7 @@ TitanResults() {
         RestartRoblox("Titan runs failing, Roblox running " age " min", , 60000)
         return
     }
+    if TitanOnlyLeave()                               ; the RETRY / LEAVE click left a results screen with only LEAVE
+        return
     Sleep goal = "titan" ? 300 : 2000
 }
