@@ -2192,6 +2192,21 @@ Step() {
     unknownSince := prevUnknown ? prevUnknown : A_TickCount
     ; upstream 10.11: Dimension results with only LEAVE ("Teleporting in 0", the teleport hung) are not recognised -
     ; after 20 s look at them (TitanOnlyLeave presses LEAVE, restarts Roblox if that does not help); once per 10 s
+    ; 14.11 16:53 (live): a bot (re)started while the Bag was open (the old copy had just opened it to switch the loadout) did
+    ; not know that window; Esc does not close it, and Safe mode restarted Roblox 3.5 min later. The Bag's "Loadout N" button
+    ; (ReadLoadout) identifies it: close it with its X. Looked for after 3 s of an unknown screen, at most every 5 s
+    static bagChkAt := 0
+    if A_TickCount - unknownSince > 3000 && A_TickCount - bagChkAt > 5000 {
+        bagChkAt := A_TickCount
+        if ReadLoadout() {
+            Log("  the Bag window is open - closing it")
+            ClickXY(BAG_CLOSE[1], BAG_CLOSE[2])
+            ParkMouse()
+            Sleep 800
+            unknownSince := 0
+            return
+        }
+    }
     static onlyLeaveAt := 0
     if lastEntered = "titan" && A_TickCount - unknownSince > 20000 && A_TickCount - onlyLeaveAt > 10000 {
         onlyLeaveAt := A_TickCount
