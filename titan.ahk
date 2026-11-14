@@ -502,23 +502,25 @@ TitanBossHurt() {
 ; Extreme Titan boss at a route stop: every skill until its bar is gone 5 s (a flash can hide it for a moment). Knocked away
 ; (user: the tanky boss pushes the character around) = its HP not falling for 8 s: steer to a distance marker if one shows and
 ; step forward. At most 5 min; false = the run ended meanwhile (over) or the bot was stopped
-TitanXBoss(&over, leg) {
+titanXHit := false                                 ; TitanXBoss: the boss was in reach (hit) - false = walk on with the route
+TitanXBoss(&over, leg, lookMs := 12000) {
+    global titanXHit := false
     t := A_TickCount, hpAt := A_TickCount, last := "", goneAt := 0, steps := 0, hpReadAt := 0, first := "", hitAt := 0, shot20 := false, lowPrev := ""
     nxt := leg < TITAN_LEGS.Length ? TITAN_LEGS[leg + 1][1] : "a"
     stepKey := InStr(" w a s d ", " " nxt " ") ? nxt : "a"      ; the next leg's direction
-    Log("  Titan: leg " leg ": boss bar up - fighting it here before the route goes on (Extreme)")
-    Screenshot("xboss_leg" leg)                          ; 14.11: where the boss stands when its bar shows (it was out of reach)
+    Log("  Titan: leg " leg ": boss bar up - is it in reach? (Extreme)")
+    static shotLegs := ""
+    if !InStr(shotLegs, "|" leg "|")                      ; one picture per leg and session (it was out of reach at every stop)
+        shotLegs .= "|" leg "|", Screenshot("xboss_leg" leg)
     ; 14.11 16:23-16:37 (live): from the stops at legs 5-7 the boss was never in reach (HP full for 3 x 5 min). Not hit in
     ; 45 s = go on with the route (the reset + walk after the route killed it once, 16:09); once hit, fight it to the end
     while running && A_TickCount - t < 300000 {
         ; user 14.11 (watching): the boss is reached by the long A legs after the first waves; standing at a stop it is out of
         ; reach - so not hit in 12 s = the route goes on (its next leg walks on toward it)
-        if !hitAt && A_TickCount - t > 12000 {
-            Log("  Titan: boss not hit in 12 s at leg " leg " - the route goes on toward it")
+        if !hitAt && A_TickCount - t > lookMs {
+            Log("  Titan: boss not in reach after leg " leg " - walking on (" TitanCount() " left)")
             return running
         }
-        if !shot20 && A_TickCount - t > 20000
-            shot20 := true, Screenshot("xboss_leg" leg "_20s")
         if TitanRevive() {
             if !TitanWait(1500, &over)
                 return false
@@ -545,7 +547,7 @@ TitanXBoss(&over, leg) {
                 if low
                     lowPrev := hp[1]
                 if !hitAt && hitNow {
-                    hitAt := A_TickCount
+                    hitAt := A_TickCount, titanXHit := true
                     Log("  Titan: boss hit at leg " leg " (" hp[1] " of " hp[2] ", " (A_TickCount - t) // 1000 " s)")
                     Screenshot("xboss_hit_leg" leg)
                 }
@@ -629,14 +631,21 @@ TitanOpening(&over) {
             Log("  Titan: leg " i ": boss bar up, " TitanCount() " left - no stop, on to the TELEPORT")
             continue
         }
+        ; Extreme Titan (user 14.11: "the boss must be reached first" - the long A legs after the first waves lead to it): while its
+        ; bar is up and it is not in reach, no count stop - a 5 s look with every skill (TitanXBoss), then straight on to the next
+        ; leg. In reach (its HP falls): fought to the end there, then the normal stop and the route go on
+        if DimXTitan() && TitanBossBar() {
+            if !TitanXBoss(&over, i, 5000)
+                return false
+            if !titanXHit
+                continue
+        }
         SetStatus("Titan: clearing after leg " i)
         tgt := cfg["titanDim"] = "Giant" && IniRead(INI, "raid", "titanFastStops", "1") = "1" ? TITAN_LEG_TARGET.Get(i, "") : ""
         if !TitanClear(&over, tgt)
             return false
-        ; 14.11 16:06 (live, Extreme Titan): the boss came at leg 5 as on Giant but is much tankier; the route walked legs 7-17 away
-        ; from it alive, the bot then "walked on" the wrong way, and the run timed out. Extreme: no leg after a stop while the boss
-        ; bar is up - fight it here (TitanXBoss), then the later legs lead through the next stage as on Giant
-        if DimXTitan() && TitanBossBar() && !TitanXBoss(&over, i)
+        ; 14.11 16:06 (live): the boss bar can come during this stop (leg 5): the same look / fight before the next leg
+        if DimXTitan() && TitanBossBar() && !titanXHit && !TitanXBoss(&over, i, 5000)
             return false
         prevCnt := stopCnt ?? "", stopCnt := TitanCount()
         Log("  Titan: leg " i " done, " stopCnt " left (" (A_TickCount - t0) // 1000 " s at this stop" (titanTargetHit ? ", target " tgt : "") ")")
