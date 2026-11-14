@@ -1486,7 +1486,17 @@ Step() {
         if titanArmed && A_TickCount - titanArmed > 90000
             titanArmed := 0
         ; recorded Dimensions / Extreme start on a timer from Start / RETRY too (their HUD may not be recognised, dim_rec.ahk)
-        if (inFight || TitanHud() || titanArmed && DimRecorded()) && !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
+        ; 14.11 15:54 (live): the bot was started in the middle of a raid with lastEntered=titan from the ini; the raid HUD has
+        ; the same grey Time diamond, so it "ended the Dimension run for the raid" with Esc-R-Enter resets in the raid. Dimensions
+        ; have no AUTO button: with it on screen (hudSeen) this is never a Dimension - the raid / Infinity code below handles it
+        ; Which run it is then: the raid in the first 15 min of the raid hour (it opens at 0 and lasts ~8 min), else Infinity
+        ; (both are kept on the game's Auto the same way; the user started the bot inside a run they were playing)
+        if hudSeen && lastEntered = "titan" {
+            guess := SecOfHour() < 900 ? "raid" : "infinity"
+            Log("AUTO button on screen - not a Dimension run: taking it as " guess " (lastEntered was titan)")
+            SetEntered(guess)
+        }
+        if !hudSeen && (inFight || TitanHud() || titanArmed && DimRecorded()) && !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
             TitanRun(titanArmed != 0)
             return
         }
