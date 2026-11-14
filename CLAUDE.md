@@ -199,6 +199,16 @@ Recorder 2.0; recorded Dimensions / Extreme; HUD 2.0. Not ported on purpose: the
 `raid_every.ahk` (our raid clock is `raidOfs`; the UI uses shims `RaidHour`/`RaidKey`/`RaidHourOk`), `infRunMin`. Upstream
 later found LEAVE never clears the only-LEAVE screen (0 of 32) and restarts at once; we still press LEAVE first (user's spec).
 
+**First live test (14 Nov 14:41-15:40):** raid through Group Finder fine (Auto on in 2 s, 220 tokens / 65 gems read).
+Extreme entry fine (window text "Run 2 today • 100% rewards"). Plain replays drifted: Extreme Titan 3 of 3 failed (stuck at a
+pillar, boss untouched), Death 2 of 2 (reached the boss once, 483M/550M left; a death at 151 s was caught). Death's Create window
+("Friends Only" text on a dark panel) passed the AUTO colour check: colours alone now count only during a run. Since then:
+Extreme on the Titan map plays the titan.ahk Giant route (`DimXTitan`, lives, 15 min, boss idle 10 s: the boss is tankier and
+knocks the character back, user), a finisher after recordings (`DimFinish`), and fight checkpoints (Recorder `cnt` rows,
+`DimCheckpoints`/`DimCheckpoint`). Death has only Nightmare. Recordings made before 14 Nov 16:00 have no checkpoints.
+Test scripts: always `//ErrorStdOut`, `#Warn All, Off` and `#NoTrayIcon`, written with the Write tool (shell quoting broke
+backslashes once), so no dialog ever pops up on the user's screen.
+
 ## Operating it
 
 - Start: open Roblox, wait in the lobby, run `RaidBot.ahk`. **F1** start, **F2** stop, **F3** reload. The user must press F2 before using the PC.
