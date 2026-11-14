@@ -585,7 +585,7 @@ TitanXBoss(&over, leg, lookMs := 12000) {
         if over != ""
             return false
     }
-    Log("  Titan: boss " (TitanBossBar() ? "still up after 5 min" : "dead") " at leg " leg " (" (A_TickCount - t) // 1000 " s, " steps " steps toward it)")
+    Log("  Titan: boss " (!running ? "check stopped (bot stopped)" : TitanBossBar() ? "still up after 5 min" : "dead") " at leg " leg " (" (A_TickCount - t) // 1000 " s, " steps " steps toward it)")
     return running
 }
 
