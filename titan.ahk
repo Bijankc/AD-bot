@@ -466,7 +466,8 @@ TitanClear(&over, target := "") {
 ; the remaining legs lead on from there. So the route is never cut short by the boss: TitanClear stays while it takes damage.
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
-TITAN_LEG1_TRY := [0, 400, -400, 800, -800]      ; titanLeg1Extra tried in turn when leg 2 keeps dying (user 14.11: leg 1 can also go too far)
+TITAN_LEG1_TRY := [0]                             ; titanLeg1Extra cycling is off since TitanLeg1Walk times leg 1 from the first movement
+TITAN_MOVE_DIFF := 18                             ; mean grey change on the sample grid that means the view is moving
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
 TitanBossHurt() {
@@ -511,7 +512,7 @@ TitanOpening(&over) {
             leg := [leg[1], leg[2] + Integer(x), leg[3]]
             Log("  Titan: leg 1 walks " leg[2] " ms (titanLeg1Extra " x ")")
         }
-        t0 := TitanLegWalk(leg)
+        t0 := i = 1 && cfg["titanDim"] = "Giant" ? TitanLeg1Walk(leg) : TitanLegWalk(leg)
         if cfg["titanDim"] = "Curse" && i = CURSE_TP_LEG && CurseKingUp() && TitanToTeleport()
             break                                     ; through the TELEPORT: the boss fight takes over
         if leg.Length >= 4 ? !leg[4] : leg[2] < 1500  ; small corrections: no need to stop
@@ -712,6 +713,50 @@ TitanStairsSearch(&over) {
     }
     Log("  Titan: leg 2 search: still " TitanCount() " after " probes.Length " probes")
     return ""
+}
+
+; 14.11 06:31: with the same leg 1 time some runs ended short, some long, and leg 2 died. Upstream (11.11): after RETRY the HUD
+; shows before the character can walk, for a varying time. So leg 1 holds W, waits until the scene moves (the view right of the
+; character, sampled on a grid, changes against the first frame), and holds W for the leg's time from that moment.
+TitanLeg1Walk(leg) {
+    static pts := ""
+    if pts = "" {
+        pts := []
+        Loop 10 {
+            x := 1150 + A_Index * 65
+            Loop 8
+                pts.Push([x, 230 + A_Index * 50])
+        }
+    }
+    Sample() {
+        px := GrabPixels(1150, 230, 700, 420), a := []
+        for p in pts {
+            c := NumGet(px, ((p[2] - 230) * 700 + (p[1] - 1150)) * 4, "uint")
+            a.Push(((c >> 16 & 0xFF) + (c >> 8 & 0xFF) + (c & 0xFF)) // 3)
+        }
+        return a
+    }
+    base := Sample()
+    t0 := A_TickCount
+    Send "{w down}"
+    moved := 0, lastD := 0
+    while A_TickCount - t0 < 4000 {
+        Sleep 40
+        s := Sample(), d := 0
+        for k, v in s
+            d += Abs(v - base[k])
+        d := d // s.Length, lastD := d
+        if d >= TITAN_MOVE_DIFF {
+            moved := A_TickCount
+            break
+        }
+    }
+    start := moved ? moved - 60 : t0                  ; the scene moves a frame or two after the walk starts
+    while A_TickCount - start < leg[2]
+        Sleep 10
+    Send "{w up}"
+    Log("  Titan: leg 1 started moving after " (moved ? moved - t0 " ms (diff " lastD ")" : "- no movement seen in 4 s (diff " lastD ")"))
+    return t0
 }
 
 ; One route leg: optional skill 3 boost first (5th value), keys held for leg[2] ms, presses at their ms. Returns the walk's start.
