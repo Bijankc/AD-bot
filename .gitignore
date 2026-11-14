@@ -10,3 +10,6 @@ device_check.txt
 logs/
 heartbeat.txt
 watchdog_restarts.txt
+tools/rec/
+runs/
+dimension/*/*.png
