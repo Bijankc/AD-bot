@@ -374,11 +374,26 @@ DimPlay(route, &over) {
     SetStatus(DimTitle() ": playing the recorded run")
     Log("  " DimTitle() ": recorded run started (" RegExReplace(DimDir(), ".*\\dimension\\", "dimension\") "log.txt, " route.Length " steps)")
     DllCall("winmm\timeBeginPeriod", "uint", 1)
-    t0 := NowMs(), down := routeDown := Map(), chk := A_TickCount, playN := 0
+    t0 := NowMs(), down := routeDown := Map(), chk := A_TickCount, playN := 0, dchk := A_TickCount, docrAt := 0
+    global dimDied := false
     try {
         for st in route {
             due := st[1] + shift
-            while running && over = "" && NowMs() - t0 < due {
+            while running && over = "" && !dimDied && NowMs() - t0 < due {
+                ; 14.11 (user: Death is a max level Dimension, deaths expected): a death respawns the character elsewhere, so the
+                ; rest of the recording would play out of step - and into the Revive screen (REVIVE costs 50 gems). The raid's
+                ; "Respawn in N" pixel check every 0.25 s (cheap), confirmed by OCR at most every 2 s (a white sky could pass the
+                ; pixels): the recording stops; DimRecRun goes on with skills / Hardcore resets, which never click
+                if A_TickCount - dchk >= 250 {
+                    dchk := A_TickCount
+                    if RespawnScreen() && A_TickCount - docrAt >= 2000 {
+                        docrAt := A_TickCount
+                        if RegExMatch(OcrRegion([480, 40, 960, 140]), "i)respawn|revive|game\s*ends") {
+                            dimDied := true
+                            break
+                        }
+                    }
+                }
                 if A_TickCount - chk >= 1000 {
                     chk := A_TickCount
                     if TitanResultPanels() && RegExMatch(OcrRegion([600, 700, 900, 110]), "i)LEAVE|want\s*to\s*retry")
@@ -393,7 +408,7 @@ DimPlay(route, &over) {
                 }
                 Sleep Min(10, Max(1, Floor(due - (NowMs() - t0)) - 1))
             }
-            if !running || over != ""
+            if !running || over != "" || dimDied
                 break
             if st[2] = "ptr" {                            ; the recording PC's pointer settings for the replay (back in RouteCleanup)
                 routePtrWas := PtrNow()
@@ -430,8 +445,12 @@ DimPlay(route, &over) {
         RouteCleanup()
         DllCall("winmm\timeEndPeriod", "uint", 1)
     }
-    Log("  " DimTitle() ": recorded run " (over != "" ? "stopped (" over ") at " : running ? "done in " : "stopped at ")
-        . Round((NowMs() - t0) / 1000, 1) " s")
+    if dimDied {
+        Log("  " DimTitle() ": the character died at " Round((NowMs() - t0) / 1000, 1) " s of the recording - recording stopped (out of step after a respawn)")
+        Screenshot("dim_died")                            ; where the recording went wrong
+    } else
+        Log("  " DimTitle() ": recorded run " (over != "" ? "stopped (" over ") at " : running ? "done in " : "stopped at ")
+            . Round((NowMs() - t0) / 1000, 1) " s")
     return running && over = ""
 }
 
