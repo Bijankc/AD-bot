@@ -294,6 +294,10 @@ TitanKeys(stuck := false) {
     if cfg["titanDim"] = "Curse" && titanLeg >= CURSE_SPAM_LEG
         return CURSE_SPAM
     keys := TITAN_ROUTE_SKILLS.Clone()
+    ; 14.11 10:00: the leg 2 deaths look random (the same walk ends short, long or right). A skill that lunges at its target moves
+    ; the character by where the enemies stand (user: "leg 1 goes too far ahead"). Legs 1-2 use titanLeg12Skills (raid.ini)
+    if cfg["titanDim"] = "Giant" && titanLeg >= 1 && titanLeg <= 2
+        keys := StrSplit(IniRead(INI, "raid", "titanLeg12Skills", TITAN_LEG12_SKILLS), ",", " ")
     n := EnemiesSig()
     if cfg["titanDim"] = "Curse" && stuck && n != "" && TITAN_COUNTS.Get(n, "") != "0"
         keys.Push(TITAN_BIG_SKILLS*)
@@ -468,6 +472,7 @@ titanBossHp := ""                                 ; last boss HP read by TitanBo
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
 TITAN_LEG1_TRY := [0]                             ; titanLeg1Extra cycling is off since TitanLeg1Walk times leg 1 from the first movement
 TITAN_STAIRS_SEARCH := false
+TITAN_LEG12_SKILLS := "2"                       ; skills at the stops of legs 1-2 (no 1: it may lunge)
 TITAN_LEG1_MOVE := false
 TITAN_MOVE_DIFF := 18                             ; mean grey change on the sample grid that means the view is moving
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
