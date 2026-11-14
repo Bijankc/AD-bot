@@ -362,6 +362,14 @@ titanFails := 0, titanBenchUntil := 0, titanDiag := false, titanRunsHere := 0, t
 TITAN_FAIL_MAX := 3
 TITAN_BENCH := 3600000
 TITAN_DIAG_LEGS := [1, 2, 4, 6, 9]       ; screenshots after these legs when the last run failed (or the first run)
+; Safe mode (upstream 0.4.0, ported 14.11; see SafeRun). Here before the #Include lines: ui.ahk calls Target() while it loads
+SAFE_MODE := true                        ; false = off (ProblemWatch still logs the PROBLEM lines)
+SAFE_WINDOW := 7200                      ; s: the 3rd problem of a mode within 2 h pauses it (problems 1-2 only restart the game)
+problemNote := "", problemNoted := Map() ; ProblemWatch: the same trouble again and again
+safeBan := Map(), safeStrikes := Map()   ; mode -> A_Now until it is paused / A_Now of each problem in the window
+safePauses := Map(), safePauseAt := Map() ; mode -> pauses in a row / A_Now of the last pause
+safePending := "", safeWhy := ""         ; ProblemWatch asks, Tick does it (never restart the game from inside a log call)
+runGoal := ""                            ; the goal of the last tick while running (the mode a problem belongs to)
 
 if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: лише скіли
     cfg["fightOnly"] := "1"
@@ -401,6 +409,9 @@ BossFight() => lastEntered = "raid" || lastEntered = "speed"
 IntOr0(v) => IsInteger(Trim(v)) ? Integer(Trim(v)) : 0
 
 Stat(name, n := 1) {
+    m := name = "raids" ? "raid" : name = "speedRuns" ? "speed" : name = "titanCleared" ? "titan" : ""
+    if m != "" && safeStrikes.Has(m)                        ; Safe mode: a finished run = the mode works again, its problems are forgotten
+        safeStrikes.Delete(m)
     today := FormatTime(, "yyyyMMdd")
     if IniRead(INI, "stats", "day", "") != today {
         IniWrite today, INI, "stats", "day"
@@ -794,7 +805,10 @@ StartupChecks() {
 
 Start() {
     global running, fightSince, infDrop, curLoadout, loadoutChecked, pickFails, pickFailHour, pickMissAt, sessStart
+    global problemNote, problemNoted, safeBan, safeStrikes, safePending, safePauses, safePauseAt
     pickFails := 0, pickFailHour := "", pickMissAt := 0
+    problemNote := "", problemNoted := Map()
+    safeBan := Map(), safeStrikes := Map(), safePending := "", safePauses := Map(), safePauseAt := Map()   ; a manual start clears Safe mode
     if !setupDone {
         Log("Run the Setup check first (press Check in the window)")
         return
@@ -934,6 +948,114 @@ FightCount(kind := "") {
     n := Map(), since := 0
 }
 
+; 8.11 (upstream 0.4.0): the same trouble again and again is a problem: it is logged once with a screenshot, and Safe mode
+; (below) acts on it at once. problemNote keeps the last one for the window.
+ProblemWatch(text) {
+    global problemNote, problemNoted, safePending, safeWhy
+    if !IsSet(problemNoted) || !IsObject(problemNoted)    ; a log line during start-up, before the globals exist
+        return
+    static pats := [["loadout", "i)loadout is not yet|loadout \d failed", 4, "The bot cannot set the loadout: the Bag does not open or the loadout does not change."]
+        , ["menu", "i)modes menu: (SPEED RAID|DIMENSION|TITAN) not visible", 3, "The bot does not find the mode buttons in the PLAY menu."]
+        , ["screen", "i)screen not recognised for|screen not recognised, clicking", 2, "The bot does not recognise the game screen."]]
+    static hits := Map(), busy := false
+    if busy
+        return
+    if RegExMatch(text, "loadout \d ✓")
+        hits["loadout"] := []
+    for p in pats {
+        if !RegExMatch(text, p[2])
+            continue
+        list := hits.Get(p[1], [])
+        list.Push(A_TickCount)
+        while list.Length && A_TickCount - list[1] > 900000        ; the same trouble counts within 15 min
+            list.RemoveAt(1)
+        hits[p[1]] := list
+        if list.Length >= p[3] && !problemNoted.Has(p[1]) {
+            problemNoted[p[1]] := true
+            problemNote := p[4]
+            busy := true
+            Log("PROBLEM: " p[4])
+            try Screenshot("problem_" p[1])
+            if SAFE_MODE && running && safePending = "" {   ; Safe mode: Tick restarts the game (and pauses the mode on the 3rd)
+                safePending := runGoal != "" ? runGoal : "none", safeWhy := p[4]
+                problemNoted.Delete(p[1]), hits[p[1]] := []   ; armed again: the same trouble after the restart counts from zero
+            }
+            busy := false
+        }
+        break
+    }
+}
+
+; ---------------- Safe mode (upstream 0.4.0, ported 14.11) ----------------
+; A problem from ProblemWatch: the bot does not wait for the player. Problems 1 and 2 of a mode within SAFE_WINDOW (2 h) only
+; restart the game; the 3rd pauses that mode for 30 min (then 60, then 120; the count is forgotten after 6 h without a pause)
+; and the other modes go on. A finished run of the mode forgets its problems (Stat). Infinity is never paused: it is the way
+; out, played with the game's Auto (SafeAuto). Titan is paused with its own bench (titanBenchUntil, TitanBenched), so Titan
+; has one pause system: failed runs (TitanResults) and Safe mode both set it. A manual Start clears everything.
+SafeBanned(mode) => mode = "titan" ? TitanBenched() : safeBan.Has(mode) && DateDiff(safeBan[mode], A_Now, "Seconds") > 0
+SafeAny() {
+    if titanBenchUntil && A_TickCount < titanBenchUntil   ; without TitanBenched's "bench time over" side effects
+        return true
+    for m, u in safeBan
+        if DateDiff(u, A_Now, "Seconds") > 0
+            return true
+    return false
+}
+SafeName(mode) => mode = "titan" ? "Titan (" cfg["titanDim"] " Dimension)" : mode = "speed" ? "Speed Raid" : mode = "raid" ? "Raid" : mode
+
+SafeRun() {
+    global safePending, safeWhy, safeStrikes, safePauses, safePauseAt, safeBan, titanBenchUntil
+    mode := safePending, why := safeWhy
+    safePending := ""
+    ; upstream 14.11: Safe mode closed the game in the middle of a raid (a lobby problem "seen" during the run). The AUTO button
+    ; exists only inside a run: a lobby / menu problem cannot be real then - no restart, no strike.
+    if RunButtonSeen() {
+        Log("SAFE MODE: not restarting - the AUTO button is on screen, a run is going on (" why ")")
+        return
+    }
+    if mode != "" && mode != "none" && mode != "infinity" {
+        list := safeStrikes.Get(mode, [])
+        while list.Length && DateDiff(A_Now, list[1], "Seconds") > SAFE_WINDOW
+            list.RemoveAt(1)
+        list.Push(A_Now)
+        safeStrikes[mode] := list
+        if list.Length < 3 {
+            Log("SAFE MODE: " SafeName(mode) " problem " list.Length "/3 in " SAFE_WINDOW // 3600 " h - restarting the game only: " why)
+        } else {
+            b := safePauses.Get(mode, 0)
+            if safePauseAt.Has(mode) && DateDiff(A_Now, safePauseAt[mode], "Hours") >= 6
+                b := 0
+            b++
+            safePauses[mode] := b, safePauseAt[mode] := A_Now, safeStrikes[mode] := []
+            mins := Min(30 * (1 << Min(b - 1, 2)), 120)
+            if mode = "titan"
+                titanBenchUntil := A_TickCount + mins * 60000
+            else
+                safeBan[mode] := DateAdd(A_Now, mins, "Minutes")
+            Log("SAFE MODE: " SafeName(mode) " paused for " mins " min (3rd problem in " SAFE_WINDOW // 3600 " h, pause " b "): " why)
+            SetStatus("SAFE MODE: " SafeName(mode) " paused for " mins " min")
+        }
+    } else
+        Log("SAFE MODE: " why " - restarting the game")
+    ; a raid cut by this restart: RestartRoblox decides whether a new one is tried (one retry an hour, not after its end)
+    RestartRoblox("safe mode: " why, , 0)
+}
+
+; Infinity during a pause plays with the game's own Auto (infFullAuto); the player's setting comes back after it
+SafeAuto(goal) {
+    static orig := ""
+    want := goal = "infinity" && SafeAny()
+    if want && orig = "" {
+        orig := cfg["infFullAuto"] = "1" ? "1" : "0"
+        if orig != "1"
+            Log("SAFE MODE: Infinity with the game's Auto")
+        cfg["infFullAuto"] := "1"
+    } else if !want && orig != "" {
+        cfg["infFullAuto"] := orig
+        orig := ""
+    }
+}
+
 ; Лог за кожен день окремо: щойно настає новий день, учорашній raid.log переїжджає в logs\raid_РРРРММДД.log
 ; (старші за LOG_DAYS днів видаляються). Якщо за день лог виріс понад LOG_MAX - теж відкладаємо його в logs.
 Log(text) {
@@ -956,6 +1078,7 @@ Log(text) {
         }
         day := today
     }
+    ProblemWatch(text)
     UiLogPush(text)
     try FileAppend FormatTime(, "dd.MM HH:mm:ss") "." Format("{:03}", A_MSec) "  " text "`n", LOGFILE, "UTF-8"
 }
@@ -1068,6 +1191,10 @@ Tick() {
             FitGameWindow()
             return
         }
+        if safePending != "" {                                ; Safe mode asked by ProblemWatch
+            SafeRun()
+            return
+        }
         Step()
     } finally {
         busy := false, busySince := 0
@@ -1146,7 +1273,11 @@ RaidClockLearn(txt) {
 ; "speed" (Speed Raid знову доступний - раз на 30 min), "infinity" (решта часу) або "none" (режими вимкнені - лише бій).
 Target() {
     static last := ""
+    global runGoal
     t := PickTarget(&why)
+    SafeAuto(t)
+    if running
+        runGoal := t
     if t != last {                                        ; every change of the goal is explained in the log
         last := t
         Log("goal: " t " (" why ")")
@@ -1155,7 +1286,7 @@ Target() {
 }
 
 PickTarget(&why) {
-    raidOn := cfg["raid"] = "1"
+    raidOn := cfg["raid"] = "1" && !SafeBanned("raid")
     infOn := cfg["infinity"] = "1"
     if raidOn && SecOfHour() >= MinSec(cfg["infStop"], 57 * 60 + 30) {
         why := "the hour is ending, going for the raid"
@@ -1182,8 +1313,9 @@ PickTarget(&why) {
         why := speedWhy
         return "titan"
     }
-    if infOn || cfg["titan"] = "1" {                  ; Titan benched (failing runs): Infinity farms meanwhile
-        why := cfg["titan"] = "1" && !infOn ? "Titan keeps failing - Infinity meanwhile" : speedWhy
+    if infOn || cfg["titan"] = "1" || SafeAny() {     ; Titan benched (failing runs) or Safe mode: Infinity farms meanwhile
+        why := cfg["titan"] = "1" && !infOn ? "Titan keeps failing - Infinity meanwhile"
+            : SafeAny() && !infOn ? "Safe mode: the other modes are paused" : speedWhy
         return "infinity"
     }
     why := speedWhy
@@ -1193,7 +1325,7 @@ PickTarget(&why) {
 ; Speed Raid можна починати: увімкнено, минуло 30 min від минулого, і до рейду встигнемо
 ; (забіг до 10 min + вхід - після 46-ї minилини не починаємо, якщо рейд увімкнено)
 SpeedReady() {
-    if cfg["speed"] != "1" || (speedDue && DateDiff(A_Now, speedDue, "Seconds") < 0)
+    if cfg["speed"] != "1" || (speedDue && DateDiff(A_Now, speedDue, "Seconds") < 0) || SafeBanned("speed")
         return false
     return cfg["raid"] != "1" || RaidMin() < SPEED_LAST_MIN
 }
