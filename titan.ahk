@@ -467,6 +467,8 @@ TitanClear(&over, target := "") {
 titanBossHp := ""                                 ; last boss HP read by TitanBossHurt ("cur/max")
 titanDeadEnd := false, titanDeadRow := 0          ; the run was ended as dead by the bot / such runs in a row
 TITAN_LEG1_TRY := [0]                             ; titanLeg1Extra cycling is off since TitanLeg1Walk times leg 1 from the first movement
+TITAN_STAIRS_SEARCH := false
+TITAN_LEG1_MOVE := false
 TITAN_MOVE_DIFF := 18                             ; mean grey change on the sample grid that means the view is moving
 TITAN_DEAD_MAX := 12                               ; night rate of dead runs reaches 75% (14.11 03:00+); a bench gains nothing without Infinity
 titanTargetHit := false                           ; the last TitanClear ended on its leg's usual end count (TITAN_LEG_TARGET)
@@ -512,7 +514,8 @@ TitanOpening(&over) {
             leg := [leg[1], leg[2] + Integer(x), leg[3]]
             Log("  Titan: leg 1 walks " leg[2] " ms (titanLeg1Extra " x ")")
         }
-        t0 := i = 1 && cfg["titanDim"] = "Giant" ? TitanLeg1Walk(leg) : TitanLegWalk(leg)
+        ; 14.11 06:36-07:17: the movement start always came 360-390 ms after W (no varying freeze), so it only made leg 1 longer: off
+        t0 := i = 1 && cfg["titanDim"] = "Giant" && TITAN_LEG1_MOVE ? TitanLeg1Walk(leg) : TitanLegWalk(leg)
         if cfg["titanDim"] = "Curse" && i = CURSE_TP_LEG && CurseKingUp() && TitanToTeleport()
             break                                     ; through the TELEPORT: the boss fight takes over
         if leg.Length >= 4 ? !leg[4] : leg[2] < 1500  ; small corrections: no need to stop
@@ -545,7 +548,8 @@ TitanOpening(&over) {
         ; 14.11 06:00-06:15: leg 2 died at every titanLeg1Extra (+250..+1000): where leg 1 ends varies from run to run. The
         ; count is the only sure sign of reaching the stairs (the bridge group starts dying), so leg 2 on 8 searches: short
         ; steps forward-right (the usual case: against the wall short of the stairs), then back-right (overshot into the tunnel)
-        if cfg["titanDim"] = "Giant" && i = 2 && stopCnt = "8" {
+        ; 14.11 07:05: the search reached the group (4 left) only off the route; the runs then sat at 4 to the 10:00 timeout. Off
+        if cfg["titanDim"] = "Giant" && i = 2 && stopCnt = "8" && TITAN_STAIRS_SEARCH {
             n := TitanStairsSearch(&over)
             if over != ""
                 return false
@@ -560,7 +564,11 @@ TitanOpening(&over) {
             global titanDead
             c := stopCnt = "12-13" ? 13 : IsInteger(stopCnt) ? Integer(stopCnt) : -1
             cp := prevCnt = "12-13" ? 13 : IsInteger(prevCnt) ? Integer(prevCnt) : -1
+            static cpp := -1
+            if i <= 2
+                cpp := -1
             why := i = 2 && c = 8 ? "8 left after leg 2 (short of the stairs)"
+                : i >= 4 && c >= 2 && c != 12 && c != 13 && c = cp && cp = cpp ? c " left at three stops in a row (legs " i - 2 "-" i ")"
                 : i >= 3 && (c = 8 || c = 9) && c = cp ? c " left after legs " i - 1 " and " i " (no kills)"
                 : i = 4 && c >= 8 && cp >= 0 && c >= cp ? c " left after leg 4 (cleared runs have 7 or fewer)" : ""
             ; leg 1's reach drifts over the day (14.11: +0 fine until 03:00, then short; +1000 overshot into the tunnel, +500 cleared).
@@ -577,6 +585,7 @@ TitanOpening(&over) {
                 IniWrite nxt, INI, "raid", "titanLeg1Extra"
                 Log("  Titan: leg 2 died twice with leg 1 +" cur " ms - trying +" nxt " ms")
             }
+            cpp := cp
             if why != "" {
                 titanDead := true
                 Log("WARNING: Titan: " why " - ending this run")
