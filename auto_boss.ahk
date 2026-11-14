@@ -237,6 +237,12 @@ RunButtonSeen() {
     gap := A_TickCount - lastCall, lastCall := A_TickCount
     if FightHud()                                         ; the pictures with the non-white check (white flashes)
         return lastRes := true
+    ; 14.11 15:17 (live): the Death Dimension Create window has the white "Friends Only" text over a dark panel right at the
+    ; button's spot - letters + "all dark" passed as an OFF button, and the bot waited 10 min ("in a run") until the distrust
+    ; below. The colours guard a run that is going on (upstream: a false lobby mid-raid), so alone they count only then:
+    ; a fight began (fightSince) or ENEMIES LEFT was seen in the last 3 min
+    if !fightSince && A_TickCount - realFightAt > 180000
+        return lastRes := false
     if AutoBtnByColour(true) = "" {
         colSince := 0, distrust := false
         return lastRes := false
