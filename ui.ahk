@@ -1074,7 +1074,7 @@ UiRender(force := false) {
     global gr, hits, uiBmp, popDraw, CX, animNow, animFrameNo, pgLast
     if !force && !DllCall("IsWindowVisible", "ptr", g.Hwnd)
         return
-    static lastFrameLog := 0, lastSlowLog := -1000
+    static lastFrameLog := 0, lastSlowLog := -600000
     t0 := A_TickCount
     Critical "On"                         ; mouse messages must not interrupt a half-drawn frame (hits would be incomplete -> hover flicker)
     if !animFrame                         ; an animation frame does not recompute the tile texts (they read the ini): the last ones stay
@@ -1127,12 +1127,14 @@ UiRender(force := false) {
     if UI_SHOTS || animFrame                             ; no frame-time Log() in the snapshot test; AnimTick logs its own summary
         return
     ms := A_TickCount - t0
-    if ms > 25 {
-        if A_TickCount - lastSlowLog >= 1000 {     ; Log() repaints the panel -> a slow frame would re-trigger itself; max 1 SLOW line/s
+    ; this fork: frames take 31-63 ms on the 2560x1440 screen (window drawn at 1.8x), and every Log() repaints the panel, so
+    ; the old "> 25 ms, max 1 line/s" wrote a SLOW line every second for ever. Now > 120 ms, at most one line per 10 min
+    if ms > 120 {
+        if A_TickCount - lastSlowLog >= 600000 {
             Log("ui: frame " ms " ms (page " curPage ") SLOW")
             lastSlowLog := A_TickCount
         }
-    } else if A_TickCount - lastFrameLog >= 30000 {
+    } else if A_TickCount - lastFrameLog >= 600000 {
         Log("ui: frame " ms " ms (page " curPage ")")
         lastFrameLog := A_TickCount
     }
