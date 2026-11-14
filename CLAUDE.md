@@ -156,7 +156,11 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   every run). A 10:33 shot had the character against the right wall still near the start (lamp post in view), so leg 1 barely
   moved; other shots had it short, long or right with the same timing. Suspects: a game update to the map, or the giants'
   knockback at the leg-1 stop. Likely fix: record legs 1-2 (or the whole route) again with the user's character.
-  User (watching): leg 1 goes too far ahead and leg 2 bumps the wall. What helps now: dead runs end at once (leg 2 on 8,
+  User (watching): leg 1 goes too far ahead and leg 2 bumps the wall.
+  **Lead (14 Nov 11:30):** it cleared again at once (13 of 13, leg 2 now ends on 4) after the user moved the game to the
+  external monitor (100%, 1920x1017) at 10:36. At night the user keeps the laptop screen (150%) off or dimmed so the light
+  does not keep them awake. Suspect: Roblox times movement differently when its display is off. `watch.ahk` now logs
+  "display on/dimmed/off" (GUID_CONSOLE_DISPLAY_STATE) to check this against the next night's runs. What helps now: dead runs end at once (leg 2 on 8,
   8/9 twice, any count but 12/13/0/1 three stops running, 8+ with no kill at leg 4), cost about 1:20 each.
 - **Titan fast stops** (13 Nov night): `TITAN_LEG_TARGET` holds the count each Giant stop ends with in 62 cleared runs
   (leg 1 ≤8, 2 ≤2, 3 ≥12 = next wave, 4 ≤7, 6 ≥12 (no leg 5: its count reads 0 before the boss shows), 7 ≤11, 8 ≥12, 9 ≤10, 10 ≤5). Reached and held 1.2 s with no boss bar = move on

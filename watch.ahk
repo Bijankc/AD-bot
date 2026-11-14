@@ -64,3 +64,24 @@ WatchdogStart() {
     Heartbeat()
     try Run('"' A_AhkPath '" "' A_ScriptDir '\tools\watchdog.ahk" "' A_ScriptFullPath '"', A_ScriptDir)
 }
+
+; 14.11: the night Titan failures (03:00-10:33, leg 2 against the wall) stopped when the user moved the game to the monitor.
+; At night the laptop screen is turned off / dimmed (user: the light keeps them awake), and Roblox may time movement
+; differently then. Windows reports the console display state; every change is logged to line it up with the runs.
+DisplayStateWatch() {
+    static guid := Buffer(16)
+    DllCall("ole32\CLSIDFromString", "wstr", "{6FE69556-704A-47A0-8F24-C28D936FDA47}", "ptr", guid)   ; GUID_CONSOLE_DISPLAY_STATE
+    DllCall("RegisterPowerSettingNotification", "ptr", A_ScriptHwnd, "ptr", guid, "uint", 0, "ptr")
+    OnMessage(0x218, DisplayStateMsg)                     ; WM_POWERBROADCAST
+}
+DisplayStateMsg(wParam, lParam, *) {
+    global displayState
+    if wParam != 0x8013                                   ; PBT_POWERSETTINGCHANGE
+        return
+    v := NumGet(lParam, 20, "uint")                        ; POWERBROADCAST_SETTING: GUID (16), DataLength (4), Data
+    displayState := v = 0 ? "off" : v = 2 ? "dimmed" : "on"
+    Log("display " displayState)
+    return true
+}
+displayState := "on"
+DisplayStateWatch()
