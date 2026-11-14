@@ -66,7 +66,13 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 - `auto_boss.ahk`: Auto handling, `FightHud`, `LobbyPlay`, `LetterBox`.
 - `titan.ahk`: Dimension (Giant / Curse) runs. `watch.ahk` + `tools\watchdog.ahk`: freeze and hang recovery.
   `dimension\giant*\log.txt`: upstream author's recorded runs (replay option).
-- `ui.ahk`: window and settings pages. `rewards.ahk`: reward reading. `ocr.ps1`: Windows OCR server.
+- `ui.ahk` + `ui_compact.ahk`: HUD 2.0 window, compact skin and hotbar (upstream 0.4.1, ported 14 Nov; `fonts/`, `sfx/`).
+  `summary.ahk`: session card after Stop. `RaidBot.ahk shots` draws every page to `shots\ui\*.png` from a hidden window and
+  quits: run it on a copy of the repo (`#SingleInstance Force` would replace a running bot).
+- `dim_rec.ahk`: recorded Dimensions (`dimName`, `dimension\<name>\log.txt`) and Extreme (`xdim`, today's map in
+  `dimension\extreme_<map>\`). They use the Titan goal; `TitanRun` hands them to `DimRecRun`. Giant stays on titan.ahk.
+  `tools\Recorder2.ahk` records runs.
+- `rewards.ahk`: reward reading. `ocr.ps1`: Windows OCR server.
 - `device_check.ahk`: checks the window and image match, writes `device_check.txt` and `shots\device_check.png`.
 - `img/`: templates. `shots/`: screenshots named by time and reason, the first thing to look at when debugging.
 - `raid.log`: live log, lines start `dd.MM HH:mm:ss.mmm`. Older days go to `logs/`. Daily totals are in `raid.ini` `[stats]`.
@@ -78,7 +84,7 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   minus the top bar. So the client is 1920x(1017+extra) at y = 23-extra: **1920x1046 at (0,-6) at 150%**. The title bar above the
   screen is deliberate.
 - Fixed-size button text is enlarged at 150%, so some templates need a screen-specific version. `FindImg` tries `name.png`, then
-  `name_2.png`, then `name_3.png`. Cut new ones from a `shots/` screenshot at the position the author's template sat, so click
+  `name_2.png`, then `name_3.png`, then `name_4.png` (upstream's pictures whose names ours already use). Cut new ones from a `shots/` screenshot at the position the author's template sat, so click
   offsets still work. `*40` tolerance, FF00FF = transparent. ImageSearch returns the first hit in scan order.
 - `Gui -DPIScale`, and `WinGetPos` rather than `Gui.GetPos`, which returns DPI-divided sizes.
 
@@ -183,6 +189,15 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 - **Raid clock dropped digit:** OCR read "22:02" as "2:02" twice in 1.5 s and moved the raid to :24:57. A one-digit-minute
   reading never moves the clock now. In the raid world the Create list holds raids only: titan goal there with no Dimension
   found for 75 s restarts Roblox.
+
+## Ported from upstream 0.4.1 (14 Nov, one commit each, not yet run live)
+
+Loudout spelling; only-LEAVE Dimension results (`TitanOnlyLeave`); AUTO colour check and run guards (`RunButtonSeen`: no lobby,
+menu, Esc or unknown-screen restart while the AUTO button shows; strict colours, since the level rule alone hit Titan skill
+effects twice on 96 shots); Safe mode (`SafeRun`: the 3rd problem of a mode in 2 h pauses it, Titan through `titanBenchUntil`);
+Recorder 2.0; recorded Dimensions / Extreme; HUD 2.0. Not ported on purpose: the anonymous counter, UPDATE, webhook, music,
+`raid_every.ahk` (our raid clock is `raidOfs`; the UI uses shims `RaidHour`/`RaidKey`/`RaidHourOk`), `infRunMin`. Upstream
+later found LEAVE never clears the only-LEAVE screen (0 of 32) and restarts at once; we still press LEAVE first (user's spec).
 
 ## Operating it
 
