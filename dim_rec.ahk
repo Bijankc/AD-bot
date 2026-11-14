@@ -30,7 +30,16 @@ DimKind() => cfg["xdim"] = "1" && (xdimMapNow != "" || cfg["titan"] != "1" || Xd
 ; 14.11 (user): today's Extreme map Titan is the Giant map - titan.ahk's count-driven Giant route plays it (a replay drifted off
 ; it in 3 of 3 runs), no recording needed. Other Extreme maps and the other Dimensions play recordings
 XdimMapCur() => xdimMapNow != "" ? xdimMapNow : XdimMap()
-DimXTitan() => DimKind() = "xdim" && XdimMapCur() = "titan"
+; user 14.11: a recording made with the fork's Recorder (it has "cnt" rows = fight checkpoints) is played instead of the route
+DimXTitan() => DimKind() = "xdim" && XdimMapCur() = "titan" && !XdimTitanRecorded()
+XdimTitanRecorded() {                                    ; checked again every 10 s (DimKind / DimXTitan run many times a tick)
+    static at := 0, ok := false
+    if !at || A_TickCount - at > 10000 {
+        at := A_TickCount, ok := false
+        try ok := InStr(FileRead(A_ScriptDir "\dimension\extreme_titan\log.txt"), ",cnt,") > 0
+    }
+    return ok
+}
 DimRecorded() => DimKind() != "giant" && !DimXTitan()   ; played from a recording (DimRecRun), not titan.ahk's route
 XdimReady() {                                            ; DimKind is called many times a tick: checked again every 5 s
     static at := 0, ok := false
