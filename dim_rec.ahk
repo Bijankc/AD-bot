@@ -460,6 +460,62 @@ DimPlay(route, &over) {
     return running && over = ""
 }
 
+; After a recording, while enemies are left: every skill (SKILL_KEYS) with Shift Lock on, and walking toward the fight when it
+; stalls - the boss HP not falling for 6 s (knocked away from a tanky boss) or the count not falling for 15 s. TitanSteer turns
+; the camera toward a "N m" distance marker when one shows. No clicks and no Enter: nothing can land on REVIVE (50 gems).
+; Ends with the results / the lobby (over) or at the time limit (from t1, lim ms).
+DimFinish(&over, t1, lim) {
+    TitanLock(true)
+    TitanMouse()
+    hpAt := A_TickCount, hpLast := "", hpReadAt := 0, cntAt := A_TickCount, cntLast := "", walks := 0
+    Log("  " DimTitle() ": finisher - " TitanCount() " left" (TitanBossBar() ? ", boss bar up" : ""))
+    while running && over = "" && A_TickCount - t1 < lim {
+        if TitanRevive() {                                ; out of lives: wait for the game to end the run
+            if !TitanWait(1500, &over)
+                break
+            continue
+        }
+        boss := TitanBossBar()
+        if boss {
+            if A_TickCount - hpReadAt >= 2000 {
+                hpReadAt := A_TickCount
+                hp := RegExMatch(OcrRegion([880, 182, 220, 32]), "([\d.,]+\s*[KMB]?)\s*/", &m) ? m[1] : ""
+                if hp != "" && hp != hpLast
+                    hpLast := hp, hpAt := A_TickCount
+            }
+            stalled := A_TickCount - hpAt > 6000
+        } else {
+            c := TitanCount()
+            if c != cntLast
+                cntLast := c, cntAt := A_TickCount
+            if c = "0" && A_TickCount - cntAt > 3000 {    ; nothing left: the results (or the next part) are coming
+                if !TitanWait(1000, &over)
+                    break
+                continue
+            }
+            stalled := A_TickCount - cntAt > 15000
+        }
+        if stalled {
+            walks++
+            SetStatus(DimTitle() ": finisher - walking to the " (boss ? "boss" : "enemies") " (" walks ")")
+            TitanSteer()
+            HoldKey("w", boss ? 1500 : 2500)
+            hpAt := cntAt := A_TickCount
+        } else
+            SetStatus(DimTitle() ": finisher - " (boss ? "boss" : cntLast " left") ", all skills")
+        for k in SKILL_KEYS {
+            if !running
+                break
+            Send "{" k " down}"
+            Sleep 50
+            Send "{" k " up}"
+            Sleep 40
+        }
+        over := TitanOver()
+    }
+    Log("  " DimTitle() ": finisher ended after " (A_TickCount - t1) // 1000 " s (" (over = "" ? "time limit" : over) ", walks " walks ")")
+}
+
 ; One recorded run, start to end (TitanRun hands it over). fresh = the bot pressed Start / RETRY itself, so the character is at
 ; the spawn and the recording is played; otherwise (the bot started inside a run) only the end is waited for.
 ; After the recording: skills while enemies are left (dimFight), until the results; none 2 min after it (Extreme: 10 min after
@@ -479,13 +535,15 @@ DimRecRun(fresh) {
     try {
         if route.Length && DimRecStart(kind, armedAt, fromStart, &over)
             DimPlay(route, &over)
-        lim := kind = "xdim" ? 600000 : 120000, t1 := A_TickCount
+        ; 14.11 live: the Death replay reached the boss (483M of 550M left) and the recording ended before it died; 2 min of
+        ; skills 1-2 from where the character stood did not finish it. The finisher (dimFight) uses every skill and walks to the
+        ; boss / the enemies left. 4 min after the recording (Extreme: up to 15 min from the start)
+        lim := kind = "xdim" ? 900000 : 240000, t1 := A_TickCount
+        if cfg["dimFight"] = "1"
+            DimFinish(&over, kind = "xdim" ? t0 : t1, lim)
         while running && over = "" && A_TickCount - (kind = "xdim" ? t0 : t1) < lim {
             SetStatus(DimTitle() ": waiting for the results (" (A_TickCount - t1) // 1000 " s)")
-            if cfg["dimFight"] = "1" && IsInteger(n := TitanCount()) && n > 0 {
-                if !TitanAttack(&over)
-                    break
-            } else if !TitanWait(1000, &over)
+            if !TitanWait(1000, &over)
                 break
         }
         if running && over = "" && TitanLives()
@@ -494,6 +552,7 @@ DimRecRun(fresh) {
         RouteCleanup()
         ReleaseKeys()
         Send "{w up}{a up}{s up}{d up}"
+        TitanLock(false)                                  ; the finisher's Shift Lock: menus cannot be clicked with the cursor held
         lastFight := A_TickCount - FIGHT_STICKY
         fightSince := 0
     }
