@@ -19,6 +19,8 @@ xdimMapNow := ""                 ; Extreme: the map of the run being played (set
 routePtrWas := ""                ; Windows pointer settings to put back after a recorded run
 routeDown := Map()               ; keys a recorded run holds now (RouteCleanup releases them, also on exit)
 dimWarned := ""                  ; DimWarnNoRun: "|kind|" of every warning already given
+dimShiftOn := false              ; DimRoute: Shift Lock state the last parsed recording starts with (DimShiftStart)
+dimHasCnt := false               ; DimRoute: the recording has enemy counts (fork Recorder): F7 was pressed as they showed
 OnExit(DimRecExit)
 DimRecExit(*) {
     RouteCleanup()                                        ; closed in the middle of a recorded run: keys, buttons, pointer settings
@@ -191,7 +193,8 @@ EnterExtreme() {
 ; "; sens N" header: recorded with another Roblox sensitivity -> mouse moves scaled; "; ptr ..." header: the Windows pointer
 ; settings of the recording PC, used while the run plays.
 DimRoute(kind := "", today := false) {
-    static at := "", route := [], atSens := "", warnedFor := ""
+    static at := "", route := [], atSens := "", warnedFor := "", atShift := false, atCnt := false
+    global dimShiftOn, dimHasCnt
     if kind = ""
         kind := DimKind()
     if kind = "giant"
@@ -201,8 +204,10 @@ DimRoute(kind := "", today := false) {
         return []
     t := file "|" FileGetTime(file)                       ; the path too: another Extreme map's run can have the same file time
     sens := IniRead(INI, "raid", "camSens", "36")
-    if t = at && atSens = sens
+    if t = at && atSens = sens {
+        dimShiftOn := atShift, dimHasCnt := atCnt
         return route
+    }
     f := RunMoveFactor(file)
     r := []
     try txt := FileRead(file)
@@ -242,6 +247,7 @@ DimRoute(kind := "", today := false) {
         r[j + 1] := x
         i++
     }
+    atShift := dimShiftOn := DimShiftStart(r, txt), atCnt := dimHasCnt := InStr(txt, ",cnt,") > 0
     r := DimCheckpoints(r)
     if r.Length && RegExMatch(txt, "m)^; ptr (-?\d+ -?\d+ -?\d+ \d+)", &pm)
         r.InsertAt(1, [0, "ptr", pm[1], ""])
@@ -282,6 +288,32 @@ DimCheckpoints(r) {
         Log("  recording has " n " fight checkpoints (enemy counts)")
     return out
 }
+; Shift Lock at the recording's start (user 14.11 18:20: the Death replay turned and climbed the wall - the recording began with
+; Shift Lock ON, the bot had switched it off, so every Shift press of the run came out the other way round). "; shiftlock 1|0"
+; in the file decides; else the longest stretch between Shift presses is the run itself, played with Shift Lock on (a click in
+; between needs it off): the presses before it give the start state. No Shift presses: on when the camera turns by plain mouse
+; moves (no right button), else off
+DimShiftStart(r, txt) {
+    if RegExMatch(txt, "m)^; shiftlock ([01])", &m)
+        return m[1] = "1"
+    ts := [0]
+    for st in r
+        if st[2] = "kd" && (InStr(st[3], "sc02A") || InStr(st[3], "sc036") || st[4] = "LShift" || st[4] = "RShift")
+            ts.Push(st[1])
+    if ts.Length = 1 {
+        mm := false, rd := false
+        for st in r
+            mm := mm || st[2] = "mm", rd := rd || st[2] = "rd"
+        return mm && !rd
+    }
+    ts.Push(r.Length ? r[r.Length][1] : 0)
+    best := 0, k := 0
+    Loop ts.Length - 1
+        if ts[A_Index + 1] - ts[A_Index] > best
+            best := ts[A_Index + 1] - ts[A_Index], k := A_Index - 1   ; presses before the longest stretch
+    return Mod(k, 2) = 0
+}
+
 ; a recorded print -> its number ("" = not known yet: TitanCount learns prints by OCR during the run)
 DimCountOf(sig) {
     v := TITAN_COUNTS.Has(sig) ? TITAN_COUNTS[sig] : titanLearned.Has(sig) ? titanLearned[sig] : ""
@@ -411,7 +443,7 @@ DimRecStart(kind, armedAt, fromStart, &over) {
     }
     if !running
         return false
-    wait := Num("dimWait", 2000)
+    wait := dimHasCnt ? 0 : Num("dimWait", 2000)          ; a recording with counts: F7 was pressed as they showed (14.11: 0.2 s)
     if armedAt && !fromStart
         wait := Max(wait, Num("dimRetryWait", 10000) - (A_TickCount - armedAt))
     Log("  " DimTitle(kind) ": " (seen ? "first enemies after " (A_TickCount - base) " ms" : "no enemies seen in " limit // 1000 " s")
@@ -644,7 +676,10 @@ DimRecRun(fresh) {
     t0 := A_TickCount
     Log(DimTitle() ": run begins" (!fresh ? " (already in progress - no recording)" : route.Length ? "" : " - no recorded run (" DimDir() "log.txt)"))
     ReleaseKeys()
-    TitanLock(false)                                      ; the recording holds its own Shift Lock presses, if any
+    ; the recording holds its own Shift Lock presses: the state it starts with first (DimShiftStart, set by DimRoute above)
+    TitanLock(route.Length ? dimShiftOn : false)
+    if route.Length
+        Log("  " DimTitle() ": Shift Lock " (dimShiftOn ? "on" : "off") " at the start, as in the recording")
     MouseMove 960, 500, 0
     try {
         if route.Length && DimRecStart(kind, armedAt, fromStart, &over)
@@ -653,7 +688,7 @@ DimRecRun(fresh) {
         ; skills 1-2 from where the character stood did not finish it. The finisher (dimFight) uses every skill and walks to the
         ; boss / the enemies left. 4 min after the recording (Extreme: up to 15 min from the start)
         lim := kind = "xdim" ? 900000 : 240000, t1 := A_TickCount
-        if cfg["dimFight"] = "1"
+        if running && over = "" && cfg["dimFight"] = "1"     ; 14.11 18:20: it ran after F2 and turned Shift Lock on
             DimFinish(&over, kind = "xdim" ? t0 : t1, lim)
         while running && over = "" && A_TickCount - (kind = "xdim" ? t0 : t1) < lim {
             SetStatus(DimTitle() ": waiting for the results (" (A_TickCount - t1) // 1000 " s)")
