@@ -492,11 +492,19 @@ TitanBossHurt() {
     global titanBossHit, titanBossHp
     if !TitanBossBar()
         return false
-    if RegExMatch(OcrRegion([880, 182, 220, 32]), "([\d,]+)\s*/\s*([\d,]+)", &m) && m[1] != m[2] {
-        titanBossHit := A_TickCount, titanBossHp := m[1] "/" m[2]
+    if (hp := TitanBossHpRead()) && hp[1] != hp[2] {
+        titanBossHit := A_TickCount, titanBossHp := hp[1] "/" hp[2]
         return true
     }
     return false
+}
+
+; the boss HP text under its bar: [cur, max] as shown, or 0. 14.11 live (Extreme Titan): the bar reads "687.50M/687.50M" -
+; the old digits-only pattern never matched, so the bot took the boss as never hit, kept "walking on" past it and skipped it
+TitanBossHpRead() {
+    if RegExMatch(OcrRegion([880, 182, 220, 32]), "i)(\d[\d.,]*\s*[KMBT]?)\s*/\s*(\d[\d.,]*\s*[KMBT]?)", &m)
+        return [RegExReplace(m[1], "[\s,]"), RegExReplace(m[2], "[\s,]")]
+    return 0
 }
 
 ; user, 9.11: after the mini boss enemies stand on the sides too, so everything is used while walking. Not skill 3: its boost must be ready
@@ -1032,7 +1040,7 @@ TitanRun(fresh) {
             if TitanBossBar() {
                 noBar := A_TickCount
                 ; the distance pill overlaps the boss name and cannot be read; the HP can: full HP = not in reach yet, walk on
-                hp := RegExMatch(OcrRegion([880, 182, 220, 32]), "([\d,]+)\s*/\s*([\d,]+)", &m) ? [StrReplace(m[1], ","), StrReplace(m[2], ",")] : 0
+                hp := TitanBossHpRead()
                 if hp && hp[1] != hp[2]
                     bossHitAt := A_TickCount, titanBossHit := A_TickCount
                 if !bossSeenAt
