@@ -819,6 +819,12 @@ StartupChecks() {
 Start() {
     global running, fightSince, infDrop, curLoadout, loadoutChecked, pickFails, pickFailHour, pickMissAt
     global problemNote, problemNoted, safeBan, safeStrikes, safePending, safePauses, safePauseAt
+    ; 14.11 (live): F1 pressed while the bot ran started a new session - the counters went to 0 (the user saw no raids in the
+    ; summary) and Safe mode / the Extreme map were cleared mid-run. Already running = nothing to do
+    if running {
+        Log("F1: the bot is already running")
+        return
+    }
     pickFails := 0, pickFailHour := "", pickMissAt := 0
     problemNote := "", problemNoted := Map()
     global xdimMapNow := "", dimWarned := ""
