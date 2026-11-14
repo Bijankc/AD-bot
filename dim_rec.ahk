@@ -461,7 +461,7 @@ DimRecStart(kind, armedAt, fromStart, &over) {
 DimCheckpoint(sig, &over, down, walkKey := "") {
     global dimDied
     want := DimCountOf(sig), t := A_TickCount, lastKeys := 0, cur := ""
-    hpLast := "", hpAt := A_TickCount, hpReadAt := 0, steps := 0
+    hpLast := "", hpAt := A_TickCount, hpReadAt := 0, steps := 0, cntLast := "", cntAt := A_TickCount
     walkKey := InStr(" w a s d ", " " walkKey " ") ? walkKey : "w"
     lim := want = 0 || TitanBossBar() ? DIM_CHK_BOSS : DIM_CHK_MAX
     while running && A_TickCount - t < lim {
@@ -476,6 +476,17 @@ DimCheckpoint(sig, &over, down, walkKey := "") {
         if TitanResultPanels() && RegExMatch(OcrRegion([600, 700, 900, 110]), "i)LEAVE|want\s*to\s*retry") {
             over := "results"
             break
+        }
+        ; 14.11 18:29 (live, Death): 3 enemies out of reach at two checkpoints, 30 s each of skills on the spot. The count not
+        ; changing for 8 s (no boss bar): a short step, in turn the way the recording walks next, front (W), back (S)
+        if cur != cntLast
+            cntLast := cur, cntAt := A_TickCount
+        if !TitanBossBar() && A_TickCount - cntAt > 8000 {
+            k := [walkKey, "w", "s"][Mod(steps, 3) + 1]
+            steps++
+            if !down.Has(k)
+                HoldKey(k, 700)
+            cntAt := A_TickCount
         }
         if TitanBossBar() {
             lim := DIM_CHK_BOSS
@@ -507,7 +518,7 @@ DimCheckpoint(sig, &over, down, walkKey := "") {
     w := A_TickCount - t
     if w >= 1000
         Log("  " DimTitle() ": checkpoint - waited " Round(w / 1000, 1) " s for " (want != "" ? want : "print " sig) " left (now " cur ")"
-            . (steps ? ", " steps " steps (boss)" : ""))
+            . (steps ? ", " steps " steps" : ""))
     return w
 }
 
