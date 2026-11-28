@@ -76,14 +76,15 @@ ENEMIES_HOME := [1840, 819]
 RAIDS := Map(
     "halloween", ["halloween.png", [113, 95], "Halloween Raid", "i)Hallow"],
     "divine",    ["divine.png",    [107, 92], "Divine Guardian Raid", "i)Divine"],
-    "shiro",     ["", 0, "Infinity Shiro Raid", "i)Shiro"],
-    "onehero",   ["", 0, "One Hero 100 Raid", "i)One\s*Hero"],
-    "saiya",     ["", 0, "Saiya Ultra Instinct Raid", "i)Saiya|Instinct"],
     "sungomi",   ["", 0, "Sun Gomi Raid", "i)Gomi"],
     "tiger",     ["", 0, "Tiger Raid", "i)Tiger"],
     "dual",      ["", 0, "Dual Wielder Raid", "i)Wielder"],
     "monke",     ["", 0, "Monke Raid", "i)Monke"],
-    "cursed",    ["", 0, "Cursed Sage Raid", "i)Cursed|Sage"])   ; 10.11: from upstream 0.3.5
+    "tengu",     ["", 0, "Tengu Raid", "i)Tengu"],
+    "esper",     ["", 0, "Esper Raid", "i)Esper"],          ; upstream 24.11: new LIMITED raid, LVL 15+
+    "combat",    ["", 0, "Combat Giant Raid", "i)Combat"])  ; upstream 28.11: new LIMITED raid
+; 28.11 (upstream 0.4.3): Infinity Shiro, One Hero 100, Saiya UI and Cursed Sage left the game - removed.
+; An old raidName falls back to Divine (ui.ahk RAIDS_READY check, RaidKeyNow).
 KNOCKBACK_RAIDS := " divine "            ; лише тут бос відкидає: пошук боса й поворот камери після смерті
 RAID_LIST     := [1040, 340, 220, 570]   ; стовпчик назв і кнопок Create in the list рейдів (x, y, w, h)
 RAID_CREATE_X := 1175                    ; x кнопки Create in the list (the queue button of the Group Finder list sits there too)
@@ -209,6 +210,8 @@ searchTurns := 0         ; скільки поворотів поспіль бе
 friendsDone := false     ; Friends Only на цьому екрані налаштувань уже перевірено
 raidEndSeen := false     ; this raid fight reached its end (end screen or rewards) - a restart then must not retry the raid
 raidRetryHour := ""      ; the raid hour in which a cut-off raid was already retried (once per hour)
+dimWinAt := 0            ; 28.11 (upstream 18.11): when the bot opened the Dimension's Join/Create window (not the raid world's)
+raidWorldAt := 0         ; 21.11: when the bot teleported to the raid world (0 = not there); see Step
 gfQueuedAt := 0          ; Group Finder: tick of the click that put us in the queue (0 = not queued)
 gfOffHour := ""          ; Group Finder failed in this raid hour (RaidHourKey) - the raid is created instead
 gfMiss := 0, gfMissHour := ""   ; Group Finder: the raid name not found in its list (per raid hour)
@@ -225,6 +228,7 @@ lastNo5Reset := 0        ; коли востаннє ресетили персо
 no5Pending   := false    ; портрет змінився після респавну, вже обробленого по відліку: скіли нового персонажа ще треба перевірити
 lastLoadoutWarn := 0     ; коли востаннє писали УВАГА про рейд без loadout 1
 pickFails := 0, pickFailHour := "", pickMissAt := 0   ; PickRaidByName: misses of this hour's raid (reset in Start)
+raidFallbackFor := ""                                  ; the picked raid found missing: Divine is used instead (reset in Start)
 sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0
     , "titanRuns", 0, "titanCleared", 0, "titanGems", 0)   ; підсумок поточного запуску бота
 GEM_KEYS := ["raidGems", "speedGems", "titanGems"], TOKEN_KEYS := ["raidTokens", "speedTokens"]   ; HUD 2.0 Stats / Home: all modes together
@@ -405,10 +409,15 @@ F3:: RestartBot()
 
 SkillOn(key) => true                       ; v0.3: усі скіли завжди активні (skillsOff ігнорується)
 
-RaidTitle() => RAIDS.Has(cfg["raidName"]) ? RAIDS[cfg["raidName"]][3] : "raid"
+; 19.11: Infinity Shiro Raid left the game and the bot farmed nothing all night (skip, then stuck in the raid world).
+; The picked raid missing from the list 3 times = Divine Guardian Raid instead until the bot is restarted (F1) or another
+; raid is picked: the 3 misses cost ~5 min of the raid window, too much to pay every hour.
+RaidKeyNow() => raidFallbackFor != "" && raidFallbackFor = cfg["raidName"] ? "divine"
+    : RAIDS.Has(cfg["raidName"]) ? cfg["raidName"] : "halloween"
+RaidTitle() => RAIDS[RaidKeyNow()][3]
 
 ; чи відкидає бос обраного рейду (тоді потрібні пошук боса і поворот камери після смерті)
-Knockback() => lastEntered = "raid" && InStr(KNOCKBACK_RAIDS, " " cfg["raidName"] " ")
+Knockback() => lastEntered = "raid" && InStr(KNOCKBACK_RAIDS, " " RaidKeyNow() " ")
 ; Group Finder is the way in this raid hour (it falls back to Create for the rest of the hour after a failure)
 GfActive() => cfg["raidEntry"] = "gf" && gfOffHour != RaidHourKey()
 ; Friends Only when creating: only in Create mode. In Group Finder mode a created raid is the fallback - open to others
@@ -825,7 +834,7 @@ Start() {
         Log("F1: the bot is already running")
         return
     }
-    pickFails := 0, pickFailHour := "", pickMissAt := 0
+    pickFails := 0, pickFailHour := "", pickMissAt := 0, raidFallbackFor := ""
     problemNote := "", problemNoted := Map()
     global xdimMapNow := "", dimWarned := ""
     safeBan := Map(), safeStrikes := Map(), safePending := "", safePauses := Map(), safePauseAt := Map()   ; a manual start clears Safe mode
@@ -853,6 +862,7 @@ Start() {
     ; поки бот працює, Windows не засинає і не гасить/не блокує екран (інакше бот бачить чорний екран)
     DllCall("SetThreadExecutionState", "uint", 0x80000003)
     SetTimer(Tick, Max(50, Num("interval", 120)))
+    SetTimer(AutoWatch, 150)                              ; upstream 14.11: Auto pressed within 0.15 s of the OFF look in a raid fight
     WatchdogStart()                                       ; watch.ahk: restarts the bot if it dies or blocks
 }
 
@@ -861,6 +871,7 @@ Stop(showSummary := true) {
     was := running
     running := false
     SetTimer(Tick, 0)
+    SetTimer(AutoWatch, 0)
     ReleaseKeys()
     FlushRun()
     if was {
@@ -1262,6 +1273,9 @@ RaidMin() => SecOfHour() // 60
 
 ; which raid hour it is (yyyyMMddHH of the moment this raid hour began) - for "raid done this hour"
 RaidHourKey() => FormatTime(DateAdd(A_Now, -raidOfs, "Seconds"), "yyyyMMddHH")
+; 21.11: the raid hour of the NEXT raid once the hour is past its middle (Group Finder searches from ~:42, before the raid
+; opens): a raid skipped then must mark the coming raid as done, not the one that already ran (the bot went back for it)
+NextRaidKey() => SecOfHour() >= 1800 ? FormatTime(DateAdd(A_Now, 3600 - raidOfs, "Seconds"), "yyyyMMddHH") : RaidHourKey()
 
 ; The game's raid countdown -> raidOfs. Modes menu card: "Raid Opens in: 24:37"; raid world banner: "Raid opens in
 ; 35 Minutes 0 Second". Returns true if a countdown was read. A change of more than 30 s is logged and saved.
@@ -1331,6 +1345,8 @@ Target() {
 PickTarget(&why) {
     raidOn := cfg["raid"] = "1" && !SafeBanned("raid")
     infOn := cfg["infinity"] = "1"
+    if raidOn && raidDoneKey = NextRaidKey() && (SecOfHour() >= 1800 || RaidMin() < RAID_WINDOW)
+        raidOn := false                                   ; 21.11: this raid was skipped (not possible) - Infinity instead
     if raidOn && SecOfHour() >= MinSec(cfg["infStop"], 57 * 60 + 30) {
         why := "the hour is ending, going for the raid"
         return "raid"
@@ -1417,6 +1433,7 @@ Step() {
     global partySince, lastCreate, lastFight, lastReset, raidDoneKey, unknownSince, watchStep, raidWalkDue, patrolIdx, friendsDone
     global fightSince, infDrop, portraitSig, walkAt, infLootDone, lastDmg, dmgChanged, searchTurns, raidShotDone, sameReads, learnLeft, comboSeen, lastCombo, lastComboCheck, camYaw, afterRespawn, wasDead, lastRespawnAt, farPress, lastSearch, lastAuto, autoOffAt
     global autoOffAt, charIdx, rewardRaw, rewardReads, rewardRepeat, rdChanges, rdResetNo5, rdResetCombo, lastNo5Reset, lastLoadoutWarn, no5Pending, raidEndSeen
+    global raidWorldAt, dimWinAt
     prevUnknown := unknownSince              ; скидається на кожному тіку, де екран розпізнано
     unknownSince := 0
     if !prevUnknown
@@ -1426,6 +1443,17 @@ Step() {
         return
     }
     goal := Target()
+    ; 21.11 (user: "if something doesn't work, fall back to Infinity"): the raid world has no menu way back, and the old exit
+    ; needed the raid list on screen (hasHal). In the raid world with another goal and no fight for 90 s: restart Roblox
+    if fightSince
+        raidWorldAt := 0
+    else if raidWorldAt && goal != "raid" && A_TickCount - raidWorldAt > 90000 {
+        Log("raid not possible this hour - leaving the raid world for " goal)
+        Screenshot("raid_world_exit")
+        if RestartRoblox("in the raid world, goal " goal " (fallback)", , 60000)
+            raidWorldAt := 0
+        return
+    }
     ; 10.11 01:53-07:13: Roblox showed "Disconnected (Error Code: 285)" for 5 h after a raid. The blurred screen behind it kept
     ; the raid a "fight" (ENEMIES LEFT / Auto matches), so the bossAuto check (no sign for 10 s) never ran and the raid has no
     ; time limit. The dialog is now read every DC_EVERY in any state; two hits in a row restart Roblox.
@@ -1628,6 +1656,17 @@ Step() {
                 if A_TickCount - fightSince > 500                 ; upstream 14.11 (players: "~15 s until Auto is pressed"): was 2 s
                     AutoEnsure()
                 AutoMissingCheck()
+                ; upstream 24.11 (ported 28.11, user: "stronger auto start seems fine"): Raid and Speed Raid - 2 s after Auto is
+                ; on: 5 (when the slot has it), then E R X Z almost together. Once per run; after that the game's Auto plays alone.
+                static openFight := -1, autoOnAt := 0, openDone := false
+                if openFight != fightSince
+                    openFight := fightSince, autoOnAt := 0, openDone := false
+                if autoOnLogged && !autoOnAt
+                    autoOnAt := A_TickCount
+                if inFight && autoOnAt && !openDone && A_TickCount - autoOnAt >= 2000 {   ; only in a real fight (upstream: it fired in the lobby)
+                    openDone := true
+                    AutoOpener()
+                }
                 SetStatus((lastEntered = "speed" ? "Speed Raid" : "raid") ": Auto, waiting for the end")
             }
             return
@@ -1653,6 +1692,17 @@ Step() {
             autoOffAt := 0                                  ; never the old "Auto for 5 s, then off"
             if inFight && A_TickCount - fightSince > 500             ; upstream 14.11: was 2 s (players: Auto pressed late)
                 AutoEnsure()
+            ; upstream 18.11: "disconnected for being idle 20 minutes (Error Code: 278)" - on the game's Auto the bot gives no input
+            ; for a whole run (31 min seen here). A 1 px mouse move there and back every 8 min (no button: the camera does not turn)
+            static afkAt := 0
+            if !afkAt || A_TickCount - afkAt > 480000 {
+                if afkAt && WinActive(GAME) {
+                    DllCall("mouse_event", "uint", 1, "int", 1, "int", 0, "uint", 0, "ptr", 0)
+                    Sleep 40
+                    DllCall("mouse_event", "uint", 1, "int", -1, "int", 0, "uint", 0, "ptr", 0)
+                }
+                afkAt := A_TickCount
+            }
             SetStatus("Infinity: the game's Auto plays")
             return
         }
@@ -1820,6 +1870,9 @@ Step() {
                 . ", ENEMIES LEFT gone " (A_TickCount - lastFight) // 1000 " s ago")
             Screenshot("inf_end")
             infDrop := true
+            ; upstream 18.11: this was the idle kick - the bot pressed Esc-R-Enter on the dialog and saw it only 3 min later
+            if Disconnected() && RestartRoblox("connection lost in Infinity", , 60000)
+                return
         }
         if BossFight() && lastFight > fightSince {            ; скільки тривав бій з босом - видно, чи зміни допомагають
             s := (lastFight - fightSince) // 1000
@@ -1955,7 +2008,18 @@ Step() {
     }
     ; списки данжів і рейдів. Після оновлення Halloween Raid є і в списку данжів головного лобі,
     ; тож спершу обираємо те, що треба зараз, і лише потім вирішуємо, що робити з іншим
-    rd := RAIDS.Has(cfg["raidName"]) ? RAIDS[cfg["raidName"]] : RAIDS["halloween"]   ; обраний рейд
+    rd := RAIDS[RaidKeyNow()]                                             ; обраний рейд (or Divine as the fallback)
+    ; upstream 18.11: the Dimension window was opened, then the goal turned to the raid - the bot looked for the raid in the
+    ; Dimension list (here: Group Finder would have queued in the Dimension's tab) and skipped the hour's raid. That window has
+    ; no raids: close it, the raid world is reached from PLAY
+    if goal = "raid" && dimWinAt && A_TickCount - dimWinAt < 300000 && FindImg("create_tab.png", &gx, &gy) {
+        dimWinAt := 0
+        Log("  raid time with the Dimension window open - closing it (the raid is in the raid world)")
+        ClickXY(1227, 261)                                                ; хрестик вікна
+        ParkMouse()
+        Sleep 1000
+        return
+    }
     ; Group Finder (upstream 0.3.5): the Join/Create window of the raid world - queue for the raid, the game teleports us in
     if goal = "raid" && GfActive() && FindImg("create_tab.png", &gx, &gy) {
         if EnterRaidGF(rd, gx, gy) {
@@ -2107,6 +2171,7 @@ Step() {
             return
         }
         SetStatus("entering Dimension")
+        dimWinAt := A_TickCount
         if goal = "titan"
             SetEntered("titan")
         ClickXY(x + 130, y - 400)                                ; 9.11: the chat panel covers the DIMENSION letters and takes the click; the card art is clear
@@ -2146,9 +2211,21 @@ Step() {
         if MenuLoadoutWrong(1)
             return
         SetStatus("teleporting to the raid world")
+        raidWorldAt := A_TickCount, dimWinAt := 0
         Screenshot("raid_world")                          ; 3.11 23:00 this matched inside the raid: shows what was clicked
         ClickImg("raid_mode.png", x, y)
         ParkMouse()
+        ; upstream 14.11: the game answered "Failed to teleport. Exit the teleporter and try again" - the window stayed open and
+        ; WaitLoaded took the PLAY letters behind it for the lobby. Menu still there 6 s after the click = no teleport: close it,
+        ; the loop reopens it from PLAY
+        Sleep 6000
+        if running && FindImg("raid_mode.png", &x, &y, 0, 860, SCR_W, 1000) && !RunButtonSeen() {
+            Log("  teleport failed (the modes window is still open) - closing it and trying again")
+            Screenshot("tele_failed")
+            Send "{Esc}"
+            Sleep 1500
+            return
+        }
         WaitLoaded()
         return
     }
@@ -2751,7 +2828,7 @@ GfCancel() {
 }
 
 PickRaidByName(rd, isRaid := true, btn := "i)reate") {
-    global raidDoneKey, pickFails, pickFailHour, pickMissAt
+    global raidDoneKey, pickFails, pickFailHour, pickMissAt, raidFallbackFor
     b := RAID_LIST
     SetStatus("looking for " rd[3] " in the list")
     ListWheel("Up", 80)                                   ; на початок списку (private server: more raids above the Infinite Mode)
@@ -2807,9 +2884,14 @@ PickRaidByName(rd, isRaid := true, btn := "i)reate") {
     ListWheel("Up", 80)                                   ; do not stay at the bottom of the list
     if !isRaid
         return false
+    if pickFails >= 3 && rd[3] != RAIDS["divine"][3] {        ; the picked raid left the game (limited): Divine this hour
+        raidFallbackFor := cfg["raidName"], pickFails := 0, pickMissAt := 0
+        Log("  " rd[3] " is not in the list - Divine Guardian Raid instead until the bot is restarted")
+        return false                                          ; the next tick looks for Divine in the same list
+    }
     if pickFails >= 3 {                                       ; рейд зник з гри (limited) - не шукаємо до кінця години
-        Log("  skipping this hour's raid: " rd[3] " is not in the list, pick another raid")
-        raidDoneKey := hour
+        Log("  skipping this hour's raid: " rd[3] " is not in the list, pick another raid - Infinity instead")
+        raidDoneKey := NextRaidKey()                          ; 21.11: was RaidHourKey(), wrong before the opening
         IniWrite raidDoneKey, INI, "state", "raidDoneKey"
         ClickXY(1227, 261)                                ; хрестик вікна
         ParkMouse()
@@ -3347,10 +3429,11 @@ RobloxAgeMin() {
 }
 
 RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
-    global lastRestart, fightSince, portraitSig, walkAt, noGameSince, lastFight, raidDoneKey, raidRetryHour
+    global lastRestart, fightSince, portraitSig, walkAt, noGameSince, lastFight, raidDoneKey, raidRetryHour, raidWorldAt, dimWinAt
     if mode = "auto" && A_TickCount - lastRestart < gap && lastRestart
         return false
     lastRestart := A_TickCount
+    raidWorldAt := 0, dimWinAt := 0
     SetStatus("restarting Roblox: " why)
     ; a raid cut off in the fight (freeze, lost connection) gave no tokens: the hour is not "done" - while the raid can
     ; still be created (RAID_WINDOW), the bot goes for a new one after the restart (user, 10.11).
@@ -3414,13 +3497,16 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
             return false
         }
         link := PrivateLink()
-        Log("  launching " (link != "" ? "private server link" : "via roblox://, game " id))
-        try Run link != "" ? link : "roblox://experiences/start?placeId=" id
+        ; 28.11 (user): the https share link opened a browser tab on every restart (Brave, ~2.6 GB). ProtoLink turns it into
+        ; roblox://navigation/share_links, which the Roblox app opens itself - same private server, no browser (upstream 0.3.1).
+        Log("  launching " (link != "" ? "private server link (roblox://, no browser)" : "via roblox://, game " id))
+        launched := true
+        try Run link != "" ? ProtoLink(link) : "roblox://experiences/start?placeId=" id
         catch as e {
             Log("  could not launch Roblox: " e.Message)
-            return false
+            launched := false                             ; upstream 06.11: plain roblox:// below instead of giving up
         }
-        ok := WaitGame(link != "" ? 60000 : 120000, mode)
+        ok := launched && WaitGame(link != "" ? 60000 : 120000, mode)
         if stopped() {
             Log("restart interrupted: bot stopped")
             return false
@@ -3462,6 +3548,7 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
             Log("  Roblox window never appeared - sign in at roblox.com in the default browser")
             return false
         }
+        CloseRobloxTab()
         Sleep 15000
         if SignInScreen()
             Log("WARNING: still the Sign In page - sign in to Roblox (app or roblox.com) by hand")
@@ -3470,6 +3557,29 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
     Log("  Roblox started again in " (A_TickCount - lastRestart) // 1000 " s")
     fightSince := 0, lastFight := 0, portraitSig := "", walkAt := 0, noGameSince := 0
     return true
+}
+
+; After the game was started through a roblox.com page: close that one browser tab (Ctrl+W on the window whose active
+; tab is a Roblox page), so restarts do not pile up tabs. Other tabs and windows are left alone. With serverLink empty
+; the Anime Dimensions page is kept: JoinFromBrowser needs it next time.
+CloseRobloxTab() {
+    Sleep 2000                                            ; the page title settles after the redirect
+    for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1") {
+        try {
+            exe := WinGetProcessName(hwnd), title := WinGetTitle(hwnd)
+            if !RegExMatch(exe, "i)^(brave|chrome|msedge|opera|vivaldi)\.exe$") || !InStr(title, "Roblox")
+                continue
+            if PrivateLink() = "" && InStr(title, "Anime Dimensions")
+                continue
+            WinActivate hwnd
+            if WinWaitActive(hwnd, , 2) {
+                Send "^w"
+                Log("  closed the browser tab: " title)
+            }
+        }
+    }
+    if WinExist(GAME)
+        WinActivate GAME
 }
 
 ; the logged-out Roblox app: "Sign In" / "Create Account" in the middle of its window (one look, the game has loaded by now)
@@ -3984,6 +4094,20 @@ SkillColor(key, dx := 0, dy := 0) {
 ; Портрет буває майже весь темний (28.10: E в loadout 2 - чорний одяг і темно-червоне, насиченість <= 26,
 ; і бот жодного разу не тиснув E в Infinity), тому шукаємо не "кольорове", а "не сіре": точка кольорова
 ; (насиченість > 20) або темна (усі канали < 40). Таких 3+ з 5 - готовий. На 40 знімках: перезарядка 0 з 5, готовий 5 з 5.
+; upstream 24.11: with the game's Auto in Raid / Speed Raid - 5 if the slot has it (an empty slot never shows ready), then E R X Z at once
+AutoOpener() {
+    five := SkillReady("5")
+    if five {
+        Send "{5}"
+        Sleep 80
+    }
+    for k in ["e", "r", "x", "z"] {
+        Send "{" k "}"
+        Sleep 40
+    }
+    Log((lastEntered = "speed" ? "Speed Raid" : "raid") ": 2 s after Auto - " (five ? "5, " : "") "E R X Z")
+}
+
 SkillReady(key) {
     static ASSIST_PTS := [[0, 0], [0, -20], [-12, -12], [12, -12], [0, -30]]
     if !IsDigit(key) {

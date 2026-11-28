@@ -290,8 +290,28 @@ AutoBlind(kind) {
     ParkMouse()
 }
 
+; upstream 14.11 (players: Auto pressed ~10 s after the raid timer starts): a bot step takes ~1 s. A quick timer (Start, 150 ms)
+; looks only at the OFF picture while a raid / Speed Raid fight is on, and presses it. Here only after the fight was seen
+; (fightSince), so it never clicks in the lobby or a menu. One AutoEnsure at a time (a Sleep lets the timer in).
+autoBusy := false
+AutoWatch() {
+    if !running || cfg["bossAuto"] != "1" || !BossFight() || !fightSince || autoBusy
+        return
+    if AutoOffVisible()
+        AutoEnsure()
+}
+
 ; press AUTO only when the OFF look is really seen (never blindly: while dead Auto stays on)
 AutoEnsure() {
+    global autoBusy
+    if autoBusy
+        return
+    autoBusy := true
+    try AutoEnsure0()
+    finally autoBusy := false
+}
+
+AutoEnsure0() {
     global autoTries, autoAt, autoWinAt, autoFailLogged, autoOnLogged
     if A_TickCount - autoAt < 1500                         ; give the click time to show
         return

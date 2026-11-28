@@ -25,9 +25,14 @@ check anything that stops matching.
 
 Game behaviour worth knowing:
 
-- **Raid picker** (10 Nov, ported from upstream 0.3.5): `raidName` in `raid.ini` picks one of the 10 raids in `RAIDS`. Every raid
+- **Raid picker** (10 Nov, ported from upstream 0.3.5): `raidName` in `raid.ini` picks one of the 9 raids in `RAIDS` (list as of 28 Nov). Every raid
   except Divine is found in the Create list by name (OCR, `PickRaidByName`). As of 10 Nov only Divine has been tested on this server.
-  If a raid is missing from the list 3 times, the bot skips that hour's raid.
+  If a raid is missing from the list 3 times, the bot creates Divine Guardian Raid from then on until F1 or another raid
+  is picked (`RaidKeyNow`, `raidFallbackFor`; the 3 misses take ~5 min of the raid window; 19 Nov: Infinity Shiro left the game and the old skip farmed nothing all night).
+  Only Divine itself missing 3 times still skips the hour's raid.
+  21 Nov (user: fall back to Infinity when something fails): a skip before the opening now marks the *coming* raid
+  done (`NextRaidKey`; it used to mark the last one, so the bot went back for the raid), PickTarget then picks Infinity,
+  and in the raid world with another goal and no fight for 90 s the bot restarts Roblox (`raidWorldAt`).
 - **Group Finder entry** (`raidEntry=gf`, user's choice on 10 Nov because grouping with other players deals more damage): `EnterRaidGF` queues
   through the Group Finder tab, as upstream 0.3.5 does. If the bot is not teleported `GF_FALLBACK` (120 s) after the raid opens, or the
   name is missing from the list 3 times, it cancels the queue and creates the raid itself for that hour, **open to others** (Friends Only
@@ -59,6 +64,8 @@ Priority is raid > Speed Raid > Infinity. Times below are "raid hour" (`SecOfHou
 
 **The game's Auto plays every mode, at the user's explicit request** ("they are better than our macro"): `bossAuto=1` (Raid and
 Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not bring back the bot's own skill pressing as a default.
+One exception, approved by the user on 28 Nov: `AutoOpener` (upstream 0.4.2) presses 5 (if ready), E R X Z once, 2 s after Auto
+turns on in a Raid / Speed Raid fight.
 
 ## Files
 
@@ -116,6 +123,9 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
   (10 min); the bot then creates a new raid (in Group Finder mode it falls back to Create, since the raid is already open).
   **The game allows one raid an hour, and a raid can finish before minute 10**: no retry once `raidEndSeen` (end screen or
   rewards) is set, and at most one retry per raid hour (`raidRetryHour`).
+- **Restarts never open the browser** (28 Nov, user): `serverLink` is launched as `ProtoLink()` (`roblox://navigation/share_links`),
+  which the Roblox app opens itself. The https link had opened a Brave tab on every restart. Only the Sign In fallback still
+  uses roblox.com, and `CloseRobloxTab()` closes that tab (Ctrl+W on a browser window titled "...Roblox...") once the game opens.
 - **Preventive restart:** Roblox froze after 3.5 h mid-raid. In the lobby, 7-50 min into the raid hour (was 10; the RETRY loop only visits the lobby at about minute 8), a Roblox running
   `ROBLOX_MAX_AGE` (120 min) or longer is restarted (`RobloxAgeMin` reads the process start time through WMI).
 - **Group Finder queue:** pressing Easy closes the Join/Create window, and an open window dims the queue banner so OCR reads
@@ -189,6 +199,18 @@ Speed Raid) and `infFullAuto=1` (Infinity). The bot only keeps Auto on. Do not b
 - **Raid clock dropped digit:** OCR read "22:02" as "2:02" twice in 1.5 s and moved the raid to :24:57. A one-digit-minute
   reading never moves the clock now. In the raid world the Create list holds raids only: titan goal there with no Dimension
   found for 75 s restarts Roblox.
+
+## Ported from upstream 0.4.2 / 0.4.3 (28 Nov, not yet run live)
+
+Raid list: Tengu, Esper, Combat Giant added; Infinity Shiro, One Hero 100, Saiya UI, Cursed Sage removed (left the game; an
+old `raidName` falls back to Divine). Stability: `AutoWatch` (150 ms timer, presses Auto on the OFF picture once a raid / Speed
+Raid fight is seen; `autoBusy` keeps one `AutoEnsure` at a time), failed teleport to the raid world (modes window still open
+6 s after the click = Esc and retry), anti-AFK 1 px mouse nudge every 8 min in Infinity on Auto (idle kick, error 278),
+lost connection checked when Infinity ends, `dimWinAt` (raid time with the Dimension window open = close it, not queue in it).
+`AutoOpener` ported too (user, 28 Nov). Upstream has no new recordings: its `dimension/giant/log.txt` is our `giant3`
+(the user keeps our Giant as it is). Not ported on purpose: Dimension Group Finder, What's new card,
+quests, ZIP check, webhook cards, recorded-route fixes (our Dimensions are titan.ahk / dim_rec.ahk). Already covered here:
+RAID_SOON (no Infinity just before the raid), the white-letter check in `AutoBtnByColour`, the lobby wings guard.
 
 ## Ported from upstream 0.4.1 (14 Nov, one commit each, not yet run live)
 
