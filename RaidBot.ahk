@@ -119,6 +119,8 @@ SPEED_GRID      := [422, 313, 1028, 462] ; список персонажів (x,
 SPEED_COLS      := [521, 728, 935, 1143, 1350]
 SPEED_BAR_X     := 1477                  ; смуга прокрутки списку (орієнтир: точний X бот шукає сам, FindBarX)
 speedBarX       := SPEED_BAR_X           ; знайдений X повзунка
+speedAvoid      := 0                     ; Roblox's chat window box [x1, y1, x2, y2] while it covers the list, 0 = none
+CHAT_BOX        := [0, 560, 800, 220]    ; where the chat window's "Here / Global / Friends" tabs show (bottom left)
 SPEED_ORDER     := "5 4 3 2 1"           ; порядок скілів у Speed Raid (комбо немає; 5 є не в усіх - порожній слот не готовий, пропуск)
 INF_OFFSET    := [109, 95]               ; те саме для напису "Infinite Mode"
 RAID_SOON     := 360                     ; s before infStop: in the lobby, go for the raid instead of starting Infinity
@@ -3154,8 +3156,14 @@ SpeedEnter(x, y) {
     }
     ; персонаж -> Start; якщо вікно вибору не закрилось (28.10 14:09: Start "не спрацював", вікно висіло
     ; 12 min і бот перезапустив Roblox) - ще раз персонаж і Start, а тоді закриваємо й пробуємо пізніше
+    ; the second try clicks 40 px lower (05.12: the first click sat on the card's top border and did nothing), unless
+    ; that is under the chat window or below the list
+    cy2 := cy + 40
+    if cy2 > SPEED_GRID[2] + SPEED_GRID[4] - 20 || speedAvoid && cx < speedAvoid[3] && cy2 >= speedAvoid[2] - 10
+        cy2 := cy
     Loop 2 {
-        ClickXY(cx, cy)
+        py := A_Index = 1 ? cy : cy2
+        ClickXY(cx, py)
         ParkMouse()
         Sleep 700
         if A_Index = 1
@@ -3167,9 +3175,11 @@ SpeedEnter(x, y) {
             break
         if A_Index = 2 {
             Screenshot("speed_nogo")
-            return SpeedFail("Start did not work (character window did not close)")
+            return SpeedFail("Start did not work (character window did not close; clicked x=" cx " y=" cy
+                (cy2 != cy ? " and y=" cy2 : "") (speedAvoid ? ", chat window open" : "") ")")
         }
-        Log("  Speed Raid: character window still open after Start - selecting again")
+        Log("  Speed Raid: character window still open after Start (clicked x=" cx " y=" py ") - selecting again"
+            (cy2 != cy ? " at y=" cy2 : ""))
     }
     SetEntered("speed")
     SpeedLater(SPEED_EVERY)               ; запас, якщо кінець бою не побачимо; точний час - після перемоги (Step)
@@ -3246,8 +3256,9 @@ SpeedFail(why) {
 ; Найнижчий вільний персонаж (у кінці списку - найслабші). Використані цього тижня - затемнені.
 ; Гортаємо повзунком у самий низ; якщо там усі темні - піднімаємось по 120 px.
 PickSpeedChar(&cx, &cy) {
-    global speedBarX
+    global speedBarX, speedAvoid
     b := SPEED_GRID
+    speedAvoid := ChatPanelClose()                        ; 0, or the chat window's box if it would not close
     speedBarX := FindBarX()
     Log("  Speed Raid: scroll bar " (speedBarX ? "found at x=" speedBarX : "not found - scrolling with the mouse wheel"))
     Screenshot("speed_list")                              ; for checking where the bar is on this PC
@@ -3290,6 +3301,7 @@ PickSpeedChar(&cx, &cy) {
 ; Беремо найнижчу, при рівних - праву.
 SpeedScan(&cx, &cy) {
     b := SPEED_GRID, win := 120
+    av := speedAvoid                                      ; [x1, y1, x2, y2] on screen: Roblox's chat window, 0 = none
     px := GrabPixels(b[1], b[2], b[3], b[4])
     best := 0, cx := 0, cy := 0
     for col in SPEED_COLS {
@@ -3298,6 +3310,8 @@ SpeedScan(&cx, &cy) {
         Loop b[4] {                                       ; скільки світлих точок у кожному рядку смуги 100 px
             y := A_Index - 1, s := 0
             Loop 25 {
+                if av && b[1] + x0 + (A_Index - 1) * 4 < av[3] && b[2] + y >= av[2]
+                    continue                              ; under the chat window: its text is not a card
                 c := NumGet(px, (y * b[3] + x0 + (A_Index - 1) * 4) * 4, "uint")
                 s += Max(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF) > 100
             }
@@ -3322,12 +3336,66 @@ SpeedScan(&cx, &cy) {
             if (n := rows[start + A_Index - 1]) >= 3 && n < 20
                 bottom := start + A_Index - 1
         found := Max(20, bottom - 80)
+        ; 05.12 03:00-09:17: the chat window covered the lower half of the free card in column 1, its light part
+        ; ended at the window's top, and "bottom - 80" fell on the card's top border (y 566): 4 Starts failed.
+        ; A card cut off by the window is clicked in the middle of its visible part, between its top border
+        ; (a light row with the dark gap between cards above it) and the window; less than 50 px visible = skip it.
+        if av && col < av[3] && b[2] + bottom >= av[2] - 15 {
+            top := Max(1, bottom - 90)
+            Loop Min(bottom - 5, 200) {
+                t := bottom - A_Index + 1
+                if rows[t] >= 10 && rows[t - 1] < 3 && rows[t - 2] < 3 && rows[t - 3] < 3 && rows[t - 4] < 3 {
+                    top := t
+                    break
+                }
+            }
+            if bottom - top < 50
+                continue
+            found := (top + bottom) // 2
+            if b[2] + found >= av[2] - 10
+                continue
+        }
         if found >= best - 60 {                           ; нижче або той самий ряд (стовпчики йдуть зліва направо)
             best := Max(best, found)
             cx := col, cy := b[2] + found
         }
     }
     return cx != 0
+}
+
+; Roblox's own chat window (tabs Here / Global / Friends, Search, the conversation list) can be left open
+; at the bottom left (05.12 from 03:00, cause unknown), over the lower left of the character list.
+; Y of its tab row on screen, 0 = not open.
+ChatPanelY() {
+    n := 0, y := 0                                        ; OCR may give the three tabs as one line or as three
+    lines := OcrRegion(CHAT_BOX, true)
+    for w in ["Here", "Global", "Friends"]
+        for ln in lines
+            if RegExMatch(ln[2], "\b" w "\b") {
+                n++, y := y ? y : CHAT_BOX[2] + ln[1]
+                break
+            }
+    return n >= 2 ? y : 0
+}
+
+; Closes the chat window with the chat button on Roblox's top bar (third button; it scales with the window's DPI:
+; 138,57 at 100%, 207,45 at 150%). Returns 0 when the window is closed or was not open, otherwise its box on
+; screen [x1, y1, x2, y2] (measured at 150%: tabs at y 676, top 646, right edge 726), so the scan keeps out of it.
+ChatPanelClose() {
+    if !(ty := ChatPanelY())
+        return 0
+    k := (58 + GAME_BAR_EXTRA) / 58
+    Log("  Roblox chat window is open over the list (tabs at y=" ty ") - closing it with the chat button")
+    Screenshot("chat_open")
+    ClickXY(Round(138 * k), Round(GAME_Y + 34 * k))
+    ParkMouse()
+    Sleep 800
+    if !(ty := ChatPanelY()) {
+        Log("  chat window closed")
+        return 0
+    }
+    Log("  WARNING: the chat window is still open - picking only characters it does not cover")
+    return [0, ty - Round(20 * k), Round(484 * k), SCR_H]
 }
 
 ; X of the list's scroll thumb: the only light grey vertical strip right of the character cards.
