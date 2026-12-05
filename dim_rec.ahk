@@ -430,7 +430,7 @@ DimRecStart(kind, armedAt, fromStart, &over) {
     SetStatus(DimTitle(kind) ": waiting for the first enemies")
     while running && A_TickCount - base < limit {
         n := TitanCount()
-        if IsInteger(n) && n > 0 || FindImg("enemies_left.png", &ex, &ey, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF") {
+        if IsInteger(n) && n > 0 || EnemiesHud(&ex, &ey, h) {
             seen := true
             break
         }

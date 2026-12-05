@@ -628,6 +628,33 @@ EnemiesSig() {
     }
     return n < 30 ? "" : (n // 4) "," x0 "," x1 "," (sx // n) "," (sy // n)
 }
+; Upstream 0.4.3 hotfix (03.12): since a game update on 03.12 enemies_left.png stopped matching for upstream's players. Here it
+; still matched but BorderOk threw it out ("matched a blob of letter colour": 0 a day until 02.12, 81 / 180 / 290 on 03-05.12).
+; Picture-free fallback: the red letters + number on the dark diamond, only pixels inside the diamond (centre 1866,855; the box
+; corners showed the red Curse floor). Upstream measured fight 397-465 red px with 1670-2930 dark, lobby <= 86 red. Checked on
+; our shots 04-05.12 (150% and 100%): fights 363-416 red / 2055-2103 dark, lobby 113 red, menus / results / loading 0 red.
+EnemiesHud(&x, &y, h) {
+    if FindImg("enemies_left.png", &x, &y, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF")
+        return true
+    if !EnemiesByColour()
+        return false
+    x := h[1], y := h[2]
+    return true
+}
+EnemiesByColour() {
+    w := 62, hh := 60, px := GrabPixels(1836, 805, w, hh), red := 0, dk := 0
+    Loop w * hh {
+        if Abs(Mod(A_Index - 1, w) - 30) + Abs((A_Index - 1) // w - 50) > 47
+            continue
+        c := NumGet(px, (A_Index - 1) * 4, "uint")
+        r := c >> 16 & 0xFF, g := c >> 8 & 0xFF, b := c & 0xFF
+        if r > 170 && g < 120 && b < 120
+            red++
+        else if r < 70 && g < 70 && b < 70
+            dk++
+    }
+    return red >= 300 && red <= 800 && dk >= 1200
+}
 ; Скільки px вести мишу на 45° камери. У грі 0.36 (RDP автора) це 205 px; кут пропорційний чутливості, тож px = 205 * 36 / чутливість x100:
 ; 0.05 (основний ПК) - 1476 px, 0.52 (тестувальник) - 142 px.
 CamPx() => Min(8000, Max(20, Round(205 * 36 / Max(1, Num("camSens", 36)))))
@@ -1474,7 +1501,7 @@ Step() {
     ; бій: шукаємо лише червоні літери ENEMIES LEFT (фон ромба напівпрозорий, тому він "прозорий" у картинці)
     ; в еталоні лише насичено-червоні пікселі літер: краї літер змішуються з фоном і різняться від мапи до мапи
     h := ENEMIES_HOME
-    inFight := FindImg("enemies_left.png", &x, &y, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF")
+    inFight := EnemiesHud(&x, &y, h)
         || FindImg("enemies_left.png", &x, &y, b[1], b[2], b[3], b[4], "*80 *TransFF00FF")
     global realFightAt
     if inFight
@@ -2562,7 +2589,7 @@ WaitLoaded() {
         }
         ; 3.11 23:00: raid_mode.png matched in the raid itself and the bot stood here 60 s while the fight went on
         h := ENEMIES_HOME
-        if FindImg("enemies_left.png", &x, &y, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF") {
+        if EnemiesHud(&x, &y, h) {
             Log("  already in a fight (ENEMIES LEFT) after " Round((A_TickCount - t0) / 1000, 1) " s - not waiting for the lobby")
             return
         }

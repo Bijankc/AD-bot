@@ -258,7 +258,7 @@ TitanOver() {
     ; 8.11 14:41: the run ended, the lobby came up in another window size so PLAY was not seen, and the bot "fought" in the
     ; lobby for 3 min. The ENEMIES LEFT panel is drawn over every effect: gone for 25 s = the run is over.
     h := ENEMIES_HOME
-    if titanHudReset || TitanHud() || FindImg("enemies_left.png", &ex, &ey, h[1] - 12, h[2] - 12, h[1] + 66, h[2] + 38, "*80 *TransFF00FF") {
+    if titanHudReset || TitanHud() || EnemiesHud(&ex, &ey, h) {
         hudAt := A_TickCount
         global titanHudReset := false
     } else if A_TickCount - hudAt > 25000 && !DimRecorded()   ; recorded Dimensions: their HUD may not be recognised (Extreme maps)
