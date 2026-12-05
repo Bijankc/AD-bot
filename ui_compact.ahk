@@ -717,11 +717,14 @@ CompactPickOverlay(W, by) {
     kk := 1 - (1 - pickK) ** 3
     keys := [], rh := 22
     dim := pickKind = "dim"
-    if dim
-        keys := DIM_ORDER
-    else
+    if dim {
+        for k in DIM_ORDER
+            if !InStr(DIMS_OFF, " " k " ")
+                keys.Push(k)
+    } else
         for k in RAIDS
-            keys.Push(k)
+            if InStr(RAIDS_READY, " " k " ")             ; 02.12: hidden raids (Halloween, Tengu) are not offered
+                keys.Push(k)
     cols := dim ? 2 : 1, per := Ceil(keys.Length / cols), cwid := (W - 24) / cols      ; Dimensions: two columns (14 names do not fit in one)
     full := per * rh + 8
     bot := by - 6

@@ -21,7 +21,7 @@ THEMES := Map(
     "ember",    {lite: 0, ov: "FFFFFF", bg: "0D0806", card: "1A1210", field: "2B1D18", text: "F7ECE3", dim: "A58B7C", on: "FFB86B", off: "3D2A23", idle: "6E5347", acc: "EE7A3C", acc2: "B8365A", hi: "FFC48A", sb: "0D0806", g1: "4A1F0C", lin: "EE7A3C"},
     "ironrose", {lite: 0, ov: "FFFFFF", bg: "060A11", card: "0F171F", field: "19262F", text: "E3EEF0", dim: "7E9BA2", on: "A6D8D8", off: "21313A", idle: "4B6670", acc: "5E8F9B", acc2: "24445A", hi: "AFD8DD", sb: "060A11", g1: "24445A", lin: "5E8F9B"},
     "author",   {lite: 0, ov: "FFFFFF", bg: "08080A", card: "131316", field: "202024", text: "ECECEF", dim: "9A9AA2", on: "CFCFD8", off: "2E2E34", idle: "5E5E66", acc: "7B7D8A", acc2: "3E3F4A", hi: "E4E2EC", sb: "08080A", g1: "2E2E34", lin: "7B7D8A"})
-RAIDS_READY := " divine halloween sungomi tiger dual monke tengu esper combat "   ; raids that can be picked (found by name; upstream 0.4.3)
+RAIDS_READY := " divine sungomi tiger dual monke esper combat shinobi "   ; upstream 02.12: halloween, tengu hidden (left the game, code kept)   ; raids that can be picked (found by name; upstream 0.4.3)
 THEME_ORDER := ["nocturne", "cosmos", "sakura", "midnight", "aurora", "metallic", "ironrose", "ember", "author"]
 THEME_TITLES := Map("nocturne", "Nocturne", "cosmos", "Cosmos", "author", "Graphite", "midnight", "Midnight Sakura", "metallic", "Metallic", "ironrose", "Iron Rose")          ; shown instead of the capitalised key
 
@@ -427,7 +427,7 @@ UiCompute() {
     dSpeed := cfg["speed"] != "1" ? "—" : sLeft <= 0 ? "ready"
         : sLeft >= 3600 ? Round(sLeft / 3600) " h" : Format("{:02}:{:02}", sLeft // 60, Mod(sLeft, 60))
     goal := cfg["fightOnly"] = "1" ? "fight" : Target()
-    dGoal := goal = "raid" ? "Raid" : goal = "speed" ? "Speed" : goal = "infinity" ? "Infinity" : goal = "titan" ? "Dimension" : goal = "fight" ? "Fight" : "—"
+    dGoal := goal = "raid" ? "Raid" : goal = "speed" ? "Speed" : goal = "infinity" ? "Infinity" : goal = "titan" ? "Dimension" : goal = "bossrush" ? "Boss Rush" : goal = "fight" ? "Fight" : "—"
     dDone := raidDoneKey = RaidKey() ? "done" : cfg["raid"] = "1" && !RaidHourOk(RaidHour()) ? "skipped" : "not yet"
     return dRaid "|" dSpeed "|" dGoal "|" dDone "|" uiStatus "|" running "|" curPage "|" hoverId "|" uiLog.Length
         . "|" (WinExist(GAME) != 0) "|" curLoadout "|" (running && A_TickCount - lastFight < FIGHT_STICKY)
@@ -454,11 +454,22 @@ SetupRun() {
     for it in setupRes
         Log("setup check: " it.state " - " it.name (it.fix != "" ? " (" it.fix ")" : ""))
     ; 11.11: the screen as it was when the check ran: one fixed file (overwritten by the next check), Send_Report.bat always packs it
+    ; upstream 04.12 (user: the shot showed the bot's own Session panel over the game): the bot's windows are hidden for the shot
+    hid := []
+    try {
+        for hw in WinGetList("ahk_pid " ProcessExist())
+            if DllCall("IsWindowVisible", "ptr", hw)
+                hid.Push(hw), DllCall("ShowWindow", "ptr", hw, "int", 0)
+        if hid.Length
+            Sleep 150                                     ; let the screen repaint without them
+    }
     try {
         DirCreate SHOTDIR
         if SaveRegion(SHOTDIR "setup_check.jpg", 0, 0, 1920, 1080) = 0
             Log("  setup check screenshot: " SHOTDIR "setup_check.jpg")
     }
+    for hw in hid
+        try DllCall("ShowWindow", "ptr", hw, "int", 8)    ; SW_SHOWNA: back, without taking the focus
     SetStatus("Setup check done")
 }
 
@@ -591,7 +602,7 @@ IsHot(id) => hoverId = id
 ; HUD 2.0 page names: home modes connect stats settings setup. Old names stay as aliases:
 ; m_raid m_speed m_inf m_dim m_xdim -> modes + tab, skills -> modes + tab raid, look -> settings.
 PageNorm(name, &tab) {
-    if !InStr(" home modes connect stats settings setup m_raid m_speed m_inf m_dim m_xdim skills look ", " " name " ")
+    if !InStr(" home modes connect stats settings setup m_raid m_speed m_boss m_inf m_dim m_xdim skills look ", " " name " ")
         name := "home"
     if SubStr(name, 1, 2) = "m_" {
         tab := SubStr(name, 3)
@@ -603,7 +614,7 @@ PageNorm(name, &tab) {
         name := "settings"
     if name != "modes"
         tab := ""
-    else if tab = "" || !InStr(" general raid speed inf dim xdim ", " " tab " ")
+    else if tab = "" || !InStr(" general raid speed boss inf dim xdim ", " " tab " ")
         tab := "general"
     return name
 }
@@ -669,7 +680,7 @@ PickRaid(key) {
 }
 
 PickDimName(k) {
-    if cfg["dimName"] = k
+    if cfg["dimName"] = k || InStr(DIMS_OFF, " " k " ")
         return
     cfg["dimName"] := k
     IniWrite k, INI, "raid", "dimName"
@@ -1189,7 +1200,7 @@ UiShots() {
     sessMs := 102 * 60000
     UiShotLog("ui: shots start, " UI_K " scale, " PW "x" PH " -> " dir)
     pages := [["home", ""], ["connect", ""], ["stats", ""], ["settings", ""],
-              ["modes", "general"], ["modes", "raid"], ["modes", "speed"], ["modes", "inf"], ["modes", "dim"], ["modes", "xdim"]]
+              ["modes", "general"], ["modes", "raid"], ["modes", "speed"], ["modes", "boss"], ["modes", "inf"], ["modes", "dim"], ["modes", "xdim"]]
     for p in pages {
         curPage := p[1], curTab := p[2], uiShotFile := dir (p[2] != "" ? "modes_" p[2] : p[1]) ".png"
         UiRender(true)
@@ -1660,6 +1671,32 @@ PageSpeed2() {
     TxP("Every 30 minutes the bot opens the modes menu, picks Speed Raid and the lowest character that has not been used this week (used characters are dimmed).`n`nThere is no combo: the bot opens with E R X Z and then presses 5 4 3 2 1 as they come off cooldown.`n`nSpeed Raid has priority over Infinity but not over the hourly raid. It is not started in the last 8 minutes of the hour.`n`nIt resets once a week and used characters become free again. The author recommends weekends, when the rewards are x2. When all characters are used, the bot waits for the weekly reset.", "ui", 12, C.dim, rx + 2, y0 + 8, cw - 4, 280)
 }
 
+; upstream 0.4.3 (02.12) Boss Rush (boss_rush.ahk): on/off, Replay (RETRY or one run), walk and pause steppers
+PageBoss2() {
+    cw := (CWD - 24) // 2, lx := CX, rx := CX + cw + 24, y0 := CY + 42
+    SRow(lx, y0, cw, "Enabled", "Third in the plan: after Raid and Speed Raid", 46)
+    Sw2(lx, y0, cw, cfg["bossRush"] = "1", "sw_bossRush", FlipKey.Bind("bossRush"))
+    SRow(lx, y0 + RH2, cw, "Replay", "On: RETRY after every run. Off: one run, then LEAVE", 46)
+    Sw2(lx, y0 + RH2, cw, cfg["brReplay"] = "1", "sw_brReplay", FlipKey.Bind("brReplay"))
+    SRow(lx, y0 + RH2 * 2, cw, "Steps forward", "Walk when the first boss shows", 150)
+    Stp2(lx, y0 + RH2 * 2, cw, StpFmt(Round(Num("brWalk", 1000) / 1000, 1), "s"), StepCfg.Bind("brWalk", -250, 0, 5000, 1000), StepCfg.Bind("brWalk", 250, 0, 5000, 1000), "brWalk")
+    SRow(lx, y0 + RH2 * 3, cw, "Pause after a skill", "After each of 5 4 X Z E R", 150)
+    Stp2(lx, y0 + RH2 * 3, cw, StpFmt(Round(Num("brGap", 700) / 1000, 1), "s"), StepCfg.Bind("brGap", -100, 0, 5000, 700), StepCfg.Bind("brGap", 100, 0, 5000, 700), "brGap")
+    lsel := IsInteger(cfg["brLoadout"]) ? Min(3, Max(1, Integer(cfg["brLoadout"]))) : 2
+    lk := cfg["loadouts"] != "1" ? "Loadouts are off in General" : ""
+    SRow(lx, y0 + RH2 * 4, cw, "Loadout", "Can be the same as another mode's", SegW(["1", "2", "3"]), lk)
+    Seg(lx, y0 + RH2 * 4, cw, ["1", "2", "3"], lsel, "seg_brLoadout", PickBrLoadout, lk != "")
+    TxP("Priority: Raid, then Speed Raid, then Boss Rush, then Infinity / Dimension / Extreme Dimension. Boss Rush waits for the raid and Speed Raid and goes before the farm modes.`n`nThe bot opens the modes menu, picks BOSS RUSH and presses Start (a ticket or the daily free entry). It walks forward once and fights 3 bosses: 1 2 3 while a boss is up (only 1 2 while it waits for the next one), 5 4 X Z E R in turn when off cooldown, with a pause after each. A boss is dead when its HP bar is gone or ENEMIES LEFT is 0. RETRY / LEAVE on screen = all bosses down.`n`nRecommended: characters without dash skills - a dash carries the character away from the boss in the centre.`n`nReplay off: one run, then LEAVE and no Boss Rush until the next Start. No tickets: next try in 60 min.", "ui", 12, C.dim, rx + 2, y0 + 8, cw - 4, 330)
+}
+
+PickBrLoadout(i, *) {
+    if cfg["brLoadout"] = String(i)
+        return
+    cfg["brLoadout"] := String(i)
+    IniWrite i, INI, "raid", "brLoadout"
+    Log("setting brLoadout = " i " (applies at once)")
+}
+
 ; Infinity: "Auto if enemies stuck" is a switch + a stepper; the switch remembers the last non-zero value in [ui] infAutoLast
 InfAutoLast() {
     try {
@@ -1738,7 +1775,8 @@ PageDimension2() {
     a := Pick(lx, y0 + RH2, cw, dt, "pick_dim", PickDimName, lk)
     items := []
     for k in DIM_ORDER
-        items.Push([k, DimShort(k)])
+        if !InStr(DIMS_OFF, " " k " ")                    ; upstream 02.12: Dimensions that left the game are not offered
+            items.Push([k, DimShort(k)])
     if !lk
         Pop("pick_dim", a, 400, items, dk, PickDimName, 4)
     segItems := ["Easy", "Hard", "Nightmare"]
@@ -1769,7 +1807,7 @@ PageDimension2() {
     TxP("RETRY while the Dimension stays the goal, LEAVE before the raid. Failed runs bench it for a while (Infinity meanwhile); Safe mode uses the same bench.", "ui", 11, C.dim, ix, cy2 + 150, cw - 28, 70)
 }
 
-DimKindUi() => DIMS.Has(cfg["dimName"]) ? cfg["dimName"] : "giant"
+DimKindUi() => DIMS.Has(cfg["dimName"]) && !InStr(DIMS_OFF, " " cfg["dimName"] " ") ? cfg["dimName"] : "giant"
 DimShort(k) => StrReplace(DIMS[k][1], " Dimension")
 
 PageXdim2() {
@@ -2185,11 +2223,12 @@ PageModesTab() {
     ModesTabs()
     if pgKind = "tab"                                    ; tab change: only the body under the tab row slides
         CX := CX0 + PgDx()
-    t := InStr(" raid speed inf dim xdim ", " " curTab " ") ? curTab : "general"
+    t := InStr(" raid speed boss inf dim xdim ", " " curTab " ") ? curTab : "general"
     switch t {
         case "general": PageGeneral()
         case "raid":    PageRaid2()
         case "speed":   PageSpeed2()
+        case "boss":    PageBoss2()
         case "inf":     PageInfinity2()
         case "dim":     PageDimension2()
         case "xdim":    PageXdim2()
@@ -2200,7 +2239,7 @@ PageModesTab() {
 ModesTabs() {
     FillRR(CX, CY + 33, CWD, 1, 1, C.ov, 34)
     x := CX, ux := 0, uw := 0
-    for t in [["general", "General", ""], ["raid", "Raid", "raid"], ["speed", "Speed Raid", "speed"], ["inf", "Infinity", "infinity"], ["dim", "Dimension", "titan"], ["xdim", "Extreme", "xdim"]] {
+    for t in [["general", "General", ""], ["raid", "Raid", "raid"], ["speed", "Speed Raid", "speed"], ["boss", "Boss Rush", "bossRush"], ["inf", "Infinity", "infinity"], ["dim", "Dimension", "titan"], ["xdim", "Extreme", "xdim"]] {
         id := "tab_" t[1]
         on := (curTab = t[1]) || (curTab = "" && t[1] = "general")
         tw := TxW(t[2], "ui", 14, 1)
@@ -2242,7 +2281,7 @@ PageGeneral() {
     cf := MinSec(cfg["createFrom"], 59 * 60 + 30)
     SRow(rx, y0, cw, "Press Create from", "Minute:second of the raid hour; the raid opens at 00:00", 140)
     Stp2(rx, y0, cw, StpFmt(cf, "time"), StepTime.Bind("createFrom", -30, 3000, 3590, 59 * 60 + 30), StepTime.Bind("createFrom", 30, 3000, 3590, 59 * 60 + 30), "createFrom")
-    TxP("Priority is fixed: Raid, then Speed Raid, then one of Infinity / Dimension / Extreme.", "ui", 12, C.dim, rx + 2, y0 + RH2 + 10, cw - 4, 40)
+    TxP("Priority is fixed: Raid, then Speed Raid, then Boss Rush, then one of Infinity / Dimension / Extreme.", "ui", 12, C.dim, rx + 2, y0 + RH2 + 10, cw - 4, 40)
 }
 
 ; ---- Modes widgets (HUD 2.0). Controls sit on the right edge of a row of width w and height RH2. ----

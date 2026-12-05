@@ -82,7 +82,8 @@ RAIDS := Map(
     "monke",     ["", 0, "Monke Raid", "i)Monke"],
     "tengu",     ["", 0, "Tengu Raid", "i)Tengu"],
     "esper",     ["", 0, "Esper Raid", "i)Esper"],          ; upstream 24.11: new LIMITED raid, LVL 15+
-    "combat",    ["", 0, "Combat Giant Raid", "i)Combat"])  ; upstream 28.11: new LIMITED raid
+    "combat",    ["", 0, "Combat Giant Raid", "i)Combat"],  ; upstream 28.11: new LIMITED raid
+    "shinobi",   ["", 0, "Shinobi Beast Raid", "i)Shinobi"]) ; upstream 02.12: new LIMITED raid, LVL 15+ (Halloween / Tengu hidden: ui.ahk RAIDS_READY)
 ; 28.11 (upstream 0.4.3): Infinity Shiro, One Hero 100, Saiya UI and Cursed Sage left the game - removed.
 ; An old raidName falls back to Divine (ui.ahk RAIDS_READY check, RaidKeyNow).
 KNOCKBACK_RAIDS := " divine "            ; лише тут бос відкидає: пошук боса й поворот камери після смерті
@@ -232,7 +233,7 @@ lastLoadoutWarn := 0     ; коли востаннє писали УВАГА п�
 pickFails := 0, pickFailHour := "", pickMissAt := 0   ; PickRaidByName: misses of this hour's raid (reset in Start)
 raidFallbackFor := ""                                  ; the picked raid found missing: Divine is used instead (reset in Start)
 sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0
-    , "titanRuns", 0, "titanCleared", 0, "titanGems", 0)   ; підсумок поточного запуску бота
+    , "titanRuns", 0, "titanCleared", 0, "titanGems", 0, "bossRuns", 0)   ; підсумок поточного запуску бота
 GEM_KEYS := ["raidGems", "speedGems", "titanGems"], TOKEN_KEYS := ["raidTokens", "speedTokens"]   ; HUD 2.0 Stats / Home: all modes together
 FIGHT_STICKY := 15000    ; скільки ms після цього ще битися, якщо екран не розпізнано
 hudSeen    := false      ; this tick the game's AUTO button was on screen (= a fight, see FightHud)
@@ -353,6 +354,12 @@ cfg := Map(
     "sfx",        IniRead(INI, "raid", "sfx", "1"),                 ; короткі звуки кнопок
     "infStop",    IniRead(INI, "raid", "infStop", "57:30"),      ; о котрій (хв:с) виходити з Infinity
     "createFrom", IniRead(INI, "raid", "createFrom", "59:30"),    ; з котрої (хв:с) тиснути Create у рейді
+    "bossRush",   IniRead(INI, "raid", "bossRush", "0"),         ; upstream 0.4.3 (02.12): Boss Rush (boss_rush.ahk): after Speed Raid, before Dimension / Infinity
+    "brReplay",   IniRead(INI, "raid", "brReplay", "1"),         ; Boss Rush results: 1 = RETRY (until no tickets / raid time), 0 = LEAVE after one run (until the next Start)
+    "brWalk",     IniRead(INI, "raid", "brWalk", "1000"),        ; Boss Rush: ms forward when the first boss shows
+    "brGap",      IniRead(INI, "raid", "brGap", "700"),          ; Boss Rush: ms pause after each of 5 4 Z X E R
+    "brLoadout",  IniRead(INI, "raid", "brLoadout", "2"),        ; Boss Rush: loadout 1 / 2 / 3 (may be the same as another mode's)
+    "brOrder",    IniRead(INI, "raid", "brOrder", "5 4 x z e r"), ; Boss Rush: big skills in turn (1 2 3 are pressed all the time)
     "fightOnly",  "0")                                            ; тест: лише скіли (не зберігається)
 ; що бот востаннє створив ("raid" / "infinity") і в яку годину був рейд - щоб пам'ятати після перезапуску
 lastEntered := IniRead(INI, "state", "lastEntered", "")
@@ -392,6 +399,7 @@ if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: ли�
     cfg["fightOnly"] := "1"
 
 ; ------------------------- Interface (see ui.ahk) -------------------------
+#Include boss_rush.ahk              ; upstream 0.4.3 (02.12): Boss Rush mode - before ui.ahk: PickTarget / the HUD read brOff, brDue
 #Include dim_rec.ahk                ; recorded Dimensions and Extreme; before ui.ahk (its constants are read by Target())
 #Include ui.ahk
 #Include auto_boss.ahk
@@ -433,13 +441,13 @@ BossFight() => lastEntered = "raid" || lastEntered = "speed"
 IntOr0(v) => IsInteger(Trim(v)) ? Integer(Trim(v)) : 0
 
 Stat(name, n := 1) {
-    m := name = "raids" ? "raid" : name = "speedRuns" ? "speed" : name = "titanCleared" ? "titan" : ""
+    m := name = "raids" ? "raid" : name = "speedRuns" ? "speed" : name = "titanCleared" ? "titan" : name = "bossRuns" ? "bossrush" : ""
     if m != "" && safeStrikes.Has(m)                        ; Safe mode: a finished run = the mode works again, its problems are forgotten
         safeStrikes.Delete(m)
     today := FormatTime(, "yyyyMMdd")
     if IniRead(INI, "stats", "day", "") != today {
         IniWrite today, INI, "stats", "day"
-        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens", "titanRuns", "titanGems", "titanCleared"]
+        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens", "titanRuns", "titanGems", "titanCleared", "bossRuns"]
             IniWrite 0, INI, "stats", k
     }
     IniWrite IntOr0(IniRead(INI, "stats", name, "0")) + n, INI, "stats", name
@@ -864,6 +872,8 @@ Start() {
         return
     }
     pickFails := 0, pickFailHour := "", pickMissAt := 0, raidFallbackFor := ""
+    global brOff, brDue
+    brOff := false, brDue := 0                            ; Boss Rush: a manual start tries it again (Replay off / no tickets)
     problemNote := "", problemNoted := Map()
     global xdimMapNow := "", dimWarned := ""
     safeBan := Map(), safeStrikes := Map(), safePending := "", safePauses := Map(), safePauseAt := Map()   ; a manual start clears Safe mode
@@ -1084,7 +1094,7 @@ SafeAny() {
             return true
     return false
 }
-SafeName(mode) => mode = "titan" ? "Titan (" cfg["titanDim"] " Dimension)" : mode = "speed" ? "Speed Raid" : mode = "raid" ? "Raid" : mode
+SafeName(mode) => mode = "titan" ? "Titan (" cfg["titanDim"] " Dimension)" : mode = "speed" ? "Speed Raid" : mode = "bossrush" ? "Boss Rush" : mode = "raid" ? "Raid" : mode
 
 SafeRun() {
     global safePending, safeWhy, safeStrikes, safePauses, safePauseAt, safeBan, titanBenchUntil
@@ -1397,6 +1407,10 @@ PickTarget(&why) {
     speedWhy := cfg["speed"] != "1" ? "Speed Raid is off"
         : speedDue && DateDiff(A_Now, speedDue, "Seconds") < 0 ? "next Speed Raid at " FormatTime(speedDue, "HH:mm")
         : "Speed Raid is not started after minute " SPEED_LAST_MIN " while the raid is on"
+    if BossRushReady() {                                  ; upstream 0.4.3: after Raid and Speed Raid, before Dimension / Infinity
+        why := "Boss Rush is on" (speedWhy != "Speed Raid is off" ? " (" speedWhy ")" : "")
+        return "bossrush"
+    }
     ; Dimension mode (titan goal): Giant on titan.ahk's route, a recorded Dimension (dimName) or Extreme (xdim); one without a
     ; recording is skipped and the player told (dim_rec.ahk)
     dimOn := cfg["titan"] = "1" || cfg["xdim"] = "1"
@@ -1526,12 +1540,18 @@ Step() {
     ; upstream 14.11: the AUTO colours keep a running Infinity run, so outdated pictures do not cut it (they never start one)
     if !inFight && lastEntered = "infinity" && fightSince && AutoBtnByColour(true) != ""
         inFight := true
+    ; upstream 0.4.3 Boss Rush: the bright arena floor may hide ENEMIES LEFT - the boss HP bar (a band, never the purple lobby) is a
+    ; fight too. 04.12 (upstream player): a white skill flash matched PLAY -> "lobby", Boss Rush got LEAVE instead of RETRY. The bar
+    ; seen = never lobby / menu
+    brBar := lastEntered = "bossrush" && BossBarSeen()
+    if !inFight && brBar
+        inFight := true
     ; виходимо з Infinity на рейд, а ми вже в лобі (видно PLAY): це не бій. 29.10 22:00 і 23:00 бот після LEAVE
     ; у лобі 12 min тиснув Esc-R-Enter - на меню Esc хибно "бачив" ENEMIES LEFT, "липкий" бій не закінчувався
     ; 4.11 22:34: start in the lobby with goal infinity and lastEntered=infinity from the ini: the pink lobby matched ENEMIES LEFT,
     ; the bot "fought" in the lobby. But 4.11 22:51 play.png also matched the bright floor at Infinity wave 40, so without the
     ; goal condition PLAY counts only in the first 20 s of a "fight" (a lobby false fight is caught on its first ticks).
-    if !hudSeen && (lastEntered = "infinity" && goal != "infinity" || cfg["bossAuto"] = "1" && BossFight()
+    if !hudSeen && !brBar && (lastEntered = "infinity" && goal != "infinity" || lastEntered = "bossrush" || cfg["bossAuto"] = "1" && BossFight()
             || !fightSince || A_TickCount - fightSince < 20000)
             && (inFight || A_TickCount - lastFight < FIGHT_STICKY)
             && LobbyPlay() && !RunButtonSeen() {             ; upstream 14.11: nor the AUTO colours (pictures outdated by a game update)
@@ -1604,6 +1624,13 @@ Step() {
     ; тисне Enter = RETRY (29.10 21:57: після LEAVE новий забіг, 12 min у Infinity і пропущений рейд 22:00)
     if lastEntered = "infinity" && LeaveInfinity()
         return
+    ; upstream 0.4.3 Boss Rush: results (RETRY / LEAVE), then its own fight - never Fight() / the raid code below
+    if lastEntered = "bossrush" && BossRushResults()
+        return
+    if lastEntered = "bossrush" && (inFight || A_TickCount - lastFight < FIGHT_STICKY) {
+        BossRushFight(inFight)                            ; also between bosses (no bar) - the deaths are counted there
+        return
+    }
     if inFight || A_TickCount - lastFight < FIGHT_STICKY {
         if inFight && BossFight() {
             if lastEntered = "raid"
@@ -1701,10 +1728,10 @@ Step() {
             return
         }
         ; час іти в рейд (чи в Speed Raid), а ми в Infinity -> скидаємо персонажів (Esc, R, Enter), поки данж не закінчиться
-        if lastEntered = "infinity" && (goal = "raid" || goal = "titan" || goal = "speed" && !SpeedWait()) {
+        if lastEntered = "infinity" && (goal = "raid" || goal = "titan" || goal = "speed" && !SpeedWait() || goal = "bossrush") {
             FightCount()
             if A_TickCount - lastReset >= RESET_EVERY {
-                SetStatus("leaving Infinity (" (goal = "speed" ? "Speed Raid" : "raid") "): Esc-R-Enter")
+                SetStatus("leaving Infinity (" (goal = "speed" ? "Speed Raid" : goal = "bossrush" ? "Boss Rush" : "raid") "): Esc-R-Enter")
                 ; Roblox пропускає надто короткі натискання, поки меню анімується -> тримаємо кожну клавішу довше
                 HoldKey("Esc")
                 Sleep 1000
@@ -2208,6 +2235,13 @@ Step() {
         Sleep 1500
         return
     }
+    ; upstream 0.4.3 Boss Rush: the modes menu (DIMENSION or RAID card seen) -> the BOSS RUSH card in the right column
+    if menuOk && goal = "bossrush" && !brBar && (FindImg("dimension.png", &x, &y, 260, 880, 620, 990) || FindImg("raid_mode.png", &x, &y, 0, 860, SCR_W, 1000)) && !RunButtonSeen() {
+        if MenuLoadoutWrong(BrLoadout())
+            return
+        BossRushEnter()
+        return
+    }
     if menuOk && goal = "speed" && FindImg("speed_mode.png", &x, &y, 700, 860, 1300, 1000) {  ; меню режимів: Speed Raid
         if MenuLoadoutWrong(3)
             return
@@ -2280,10 +2314,10 @@ Step() {
             Log("lobby after Infinity was cut off")
             Screenshot("inf_lobby")
         }
-        if goal = "raid" || goal = "infinity" || goal = "speed" || goal = "titan" {   ; перед входом - потрібний loadout (рейд 1, Infinity 2, Speed 3)
+        if goal = "raid" || goal = "infinity" || goal = "speed" || goal = "titan" || goal = "bossrush" {   ; перед входом - потрібний loadout (рейд 1, Infinity 2, Speed 3, Boss Rush brLoadout)
             if cfg["loadouts"] != "1"
                 CheckLoadoutOnce()                                        ; перемикання вимкнене - лише читаємо, що стоїть
-            EnsureLoadout(goal = "raid" ? 1 : goal = "speed" ? 3 : 2)
+            EnsureLoadout(goal = "raid" ? 1 : goal = "speed" ? 3 : goal = "bossrush" ? BrLoadout() : 2)
             if !running
                 return
             ; рейд з чужим loadout - не частіше разу на годину

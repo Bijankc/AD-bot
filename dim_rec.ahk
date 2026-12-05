@@ -7,6 +7,8 @@
 ; Included before ui.ahk: Target() runs while ui.ahk loads and reads the constants below.
 
 ; the plain Dimensions in the Create list (title, OCR pattern for PickRaidByName). UI order = DIM_ORDER
+; upstream 0.4.3 (02.12): Dimensions that left the game - kept in the code (they come back), hidden from the pickers; a saved one plays Giant
+DIMS_OFF := " halloween "
 DIM_ORDER := ["giant", "halloween", "demon", "curse", "villain", "sword", "ghoul", "fate", "gel", "devil", "pirate", "alien", "level", "death"]
 DIMS := Map("giant", ["Giant Dimension", "i)Giant"], "halloween", ["Halloween Dimension", "i)Halloween\s*Dim"]
     , "demon", ["Demon Dimension", "i)Demon\s*Dim"], "curse", ["Curse Dimension", "i)Curse\s*Dim"]
@@ -28,7 +30,7 @@ DimRecExit(*) {
 
 ; which Dimension: Extreme while today's map has a run (or an Extreme run is being played), else dimName when Titan is on
 DimKind() => cfg["xdim"] = "1" && (xdimMapNow != "" || cfg["titan"] != "1" || XdimReady()) ? "xdim"
-    : DIMS.Has(cfg["dimName"]) ? cfg["dimName"] : "giant"
+    : DIMS.Has(cfg["dimName"]) && !InStr(DIMS_OFF, " " cfg["dimName"] " ") ? cfg["dimName"] : "giant"
 ; 14.11 (user): today's Extreme map Titan is the Giant map - titan.ahk's count-driven Giant route plays it (a replay drifted off
 ; it in 3 of 3 runs), no recording needed. Other Extreme maps and the other Dimensions play recordings
 XdimMapCur() => xdimMapNow != "" ? xdimMapNow : XdimMap()

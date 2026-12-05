@@ -200,6 +200,21 @@ turns on in a Raid / Speed Raid fight.
   reading never moves the clock now. In the raid world the Create list holds raids only: titan goal there with no Dimension
   found for 75 s restarts Roblox.
 
+## Ported from upstream 0.4.3 hotfixes (5 Dec, not yet run live)
+
+- **ENEMIES LEFT by colour** (`EnemiesHud` / `EnemiesByColour`): after the game update of 3 Dec the picture still matched here but
+  `BorderOk` rejected it ("matched a blob of letter colour": 0 a day before, 81 / 180 / 290 on 3-5 Dec). The colour check
+  (red px inside the diamond) read fights 363-416 red, lobby 113, menus 0 on our 150% and 100% shots. Our Recorder has no
+  ENEMIES LEFT start, so upstream's Recorder part does not apply.
+- Raid list: Shinobi Beast Raid added; Halloween Raid, Tengu Raid and Halloween Dimension hidden (`RAIDS_READY`, `DIMS_OFF`).
+- **Boss Rush** (`boss_rush.ahk`, Modes > Boss Rush tab, `bossRush=0` by default): after Speed Raid, before Titan / Infinity.
+  Upstream plays it with the bot's own skill presses (5 4 X Z E R + 1 2 3), not the game's Auto. Coordinates are upstream's
+  (100%, the same game area as ours); untested here.
+- **Speed Raid chat window** (5 Dec, ours): Roblox's chat window (Here / Global / Friends) at the bottom left covered the only free
+  card from 03:00; the click fell on the card's top border and 4 Starts failed (then 6 h off). `ChatPanelClose` closes it with
+  the top-bar chat button (138,57 at 100%, 207,45 at 150%); if it stays, `SpeedScan` keeps out of it and clicks cut-off
+  cards in their visible part. Fail lines now log the click point.
+
 ## Ported from upstream 0.4.2 / 0.4.3 (28 Nov, not yet run live)
 
 Raid list: Tengu, Esper, Combat Giant added; Infinity Shiro, One Hero 100, Saiya UI, Cursed Sage removed (left the game; an
