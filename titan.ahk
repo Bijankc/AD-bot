@@ -288,7 +288,7 @@ TitanOver() {
             return "raid"
     }
     ; 8.11 19:35: PLAY matched on a bright floor, a false "lobby" in the middle of a run. The HUD rules that out
-    if !TitanHud() && FindImg("play.png", &x, &y, 1500, 800, 1920, 1060) {
+    if !TitanHud() && PlayImg(&x, &y) {
         if A_TickCount - at > 3000
             playN := 0
         at := A_TickCount

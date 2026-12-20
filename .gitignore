@@ -13,3 +13,6 @@ watchdog_restarts.txt
 tools/rec/
 runs/
 dimension/*/*.png
+
+# raid reminder log (tools/raid_notify.ahk)
+tools/raid_notify.log

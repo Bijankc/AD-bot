@@ -160,7 +160,7 @@ BossRushEnter() {
     FlushRun()
     AutoReset()
     t0 := A_TickCount                                     ; teleport: the lobby PLAY stays a few seconds - not the lobby any more
-    while A_TickCount - t0 < 40000 && running && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060)
+    while A_TickCount - t0 < 40000 && running && PlayImg(&px, &py)
         Sleep 500
     Sleep 2000
     return true

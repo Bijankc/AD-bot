@@ -25,11 +25,17 @@ GameFrozen() {
         return ""
     ; the capture is in screen pixels; keep it on the part of the screen the bot works with
     w := Min(w, SCR_W - Max(x, 0)), h := Min(h, SCR_H - Max(y, 0)), x := Max(x, 0), y := Max(y, 0)
-    px := GrabPixels(x, y, w, h), s := ""
+    px := GrabPixels(x, y, w, h), s := "", own := OwnRects()
     Loop 12 {                                             ; 24 x 12 points, colour of each
         r := (h * (2 * A_Index - 1)) // 24
-        Loop 24
-            s .= NumGet(px, (r * w + (w * (2 * A_Index - 1)) // 48) * 4, "uint") & 0xFFFFFF ","
+        Loop 24 {
+            c := (w * (2 * A_Index - 1)) // 48
+            ; upstream 05.12 (player stuck 6 h under the Reconnect window): the bot's own window over the game (its log changes
+            ; every second) made the picture "move" - points under the bot's windows are not looked at
+            if InRects(own, x + c, y + r)
+                continue
+            s .= NumGet(px, (r * w + c) * 4, "uint") & 0xFFFFFF ","
+        }
     }
     if !RegExMatch(s, "[1-9]") {                          ; all black = Windows gives no picture (locked / minimised), a restart does not help
         sig := "", since := 0
@@ -44,6 +50,68 @@ GameFrozen() {
         return "the game picture has not changed for 3 min"
     }
     return ""
+}
+
+; upstream 05.12: the bot's own visible windows (main window, Session panel, HUD strip) as [l, t, r, b]
+OwnRects() {
+    out := []
+    try for hw in WinGetList("ahk_pid " ProcessExist()) {
+        if !DllCall("IsWindowVisible", "ptr", hw)
+            continue
+        rc := Buffer(16, 0)
+        if DllCall("GetWindowRect", "ptr", hw, "ptr", rc)
+            out.Push([NumGet(rc, 0, "int"), NumGet(rc, 4, "int"), NumGet(rc, 8, "int"), NumGet(rc, 12, "int")])
+    }
+    return out
+}
+InRects(rects, x, y) {
+    for r in rects
+        if x >= r[1] && x < r[3] && y >= r[2] && y < r[4]
+            return true
+    return false
+}
+; hides the bot's windows that lie over box [x, y, w, h] (an OCR of the game must not read the bot), returns them for OwnShow
+OwnHideOver(b) {
+    hid := []
+    try for hw in WinGetList("ahk_pid " ProcessExist()) {
+        if !DllCall("IsWindowVisible", "ptr", hw)
+            continue
+        rc := Buffer(16, 0)
+        DllCall("GetWindowRect", "ptr", hw, "ptr", rc)
+        l := NumGet(rc, 0, "int"), t := NumGet(rc, 4, "int"), r := NumGet(rc, 8, "int"), bt := NumGet(rc, 12, "int")
+        if r > b[1] && l < b[1] + b[3] && bt > b[2] && t < b[2] + b[4]
+            hid.Push(hw), DllCall("ShowWindow", "ptr", hw, "int", 0)
+    }
+    if hid.Length
+        Sleep 120
+    return hid
+}
+OwnShow(hid) {
+    for hw in hid
+        try DllCall("ShowWindow", "ptr", hw, "int", 8)    ; SW_SHOWNA: back without the focus
+}
+
+; upstream 06.12 ("too many stuck cases - add safeguards"): every stuck case so far (lobby with a false AUTO, Reconnect under
+; the bot window, a death screen for hours) had no fight (ENEMIES LEFT) and no finished run for a long time. 25 min of that while
+; the bot is not waiting on purpose (all modes off / the raid's time has not come) = stuck: picture + Roblox restart.
+; A raid lasts ~8 min, Infinity shows ENEMIES LEFT all the time, and a finished run (Stat) always counts.
+NoProgress() {                                            ; progressAt (RaidBot.ahk): last finished run (Stat), Start or restart
+    global progressAt
+    static at := 0
+    if A_TickCount - at < 30000
+        return ""
+    at := A_TickCount
+    g := runGoal
+    if g = "none" || g = "raid" && RaidMin() >= RAID_WINDOW && SecOfHour() < StopSec() {
+        progressAt := A_TickCount                         ; waiting on purpose
+        return ""
+    }
+    last := Max(progressAt, realFightAt)
+    if A_TickCount - last < 25 * 60000
+        return ""
+    progressAt := A_TickCount                             ; the next restart only after another 25 min
+    Screenshot("no_progress")
+    return "no fight and no finished run for 25 min (goal: " g ")"
 }
 
 Heartbeat() {

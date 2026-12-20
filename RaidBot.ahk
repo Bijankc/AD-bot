@@ -83,7 +83,11 @@ RAIDS := Map(
     "tengu",     ["", 0, "Tengu Raid", "i)Tengu"],
     "esper",     ["", 0, "Esper Raid", "i)Esper"],          ; upstream 24.11: new LIMITED raid, LVL 15+
     "combat",    ["", 0, "Combat Giant Raid", "i)Combat"],  ; upstream 28.11: new LIMITED raid
-    "shinobi",   ["", 0, "Shinobi Beast Raid", "i)Shinobi"]) ; upstream 02.12: new LIMITED raid, LVL 15+ (Halloween / Tengu hidden: ui.ahk RAIDS_READY)
+    "shinobi",   ["", 0, "Shinobi Beast Raid", "i)Shinobi"], ; upstream 02.12: new LIMITED raid, LVL 15+ (Halloween / Tengu hidden: ui.ahk RAIDS_READY)
+    ; upstream 0.4.5 (08.12, Christmas Update 07.12 22:00): LIMITED, LVL 15+, Create and Group Finder. Xmas 26 gives tokens and
+    ; snowflakes, no gems. Upstream's video-code lock (GATE_HASH) is not ported: the game itself does not need it.
+    "xmas26",    ["", 0, "Christmas 2026 Raid", "i)Christmas.{0,3}2026|2026\s*Raid"],
+    "xmas21",    ["", 0, "Christmas 2021 Raid", "i)Christmas.{0,3}2021|2021\s*Raid"])
 ; 28.11 (upstream 0.4.3): Infinity Shiro, One Hero 100, Saiya UI and Cursed Sage left the game - removed.
 ; An old raidName falls back to Divine (ui.ahk RAIDS_READY check, RaidKeyNow).
 KNOCKBACK_RAIDS := " divine "            ; лише тут бос відкидає: пошук боса й поворот камери після смерті
@@ -232,8 +236,10 @@ no5Pending   := false    ; портрет змінився після респа
 lastLoadoutWarn := 0     ; коли востаннє писали УВАГА про рейд без loadout 1
 pickFails := 0, pickFailHour := "", pickMissAt := 0   ; PickRaidByName: misses of this hour's raid (reset in Start)
 raidFallbackFor := ""                                  ; the picked raid found missing: Divine is used instead (reset in Start)
+runEndAt := -99999999   ; upstream 06.12: raid / Speed Raid results seen (rewards read or LEAVE) - auto_boss.ahk RunButtonSeen
+progressAt := 0         ; upstream 06.12: last finished run (Stat), Start or Roblox restart - watch.ahk NoProgress
 sess := Map("raids", 0, "raidGems", 0, "raidTokens", 0, "speedRuns", 0, "speedGems", 0, "speedTokens", 0, "infRuns", 0, "restarts", 0
-    , "titanRuns", 0, "titanCleared", 0, "titanGems", 0, "bossRuns", 0)   ; підсумок поточного запуску бота
+    , "titanRuns", 0, "titanCleared", 0, "titanGems", 0, "bossRuns", 0, "snow", 0)   ; підсумок поточного запуску бота
 GEM_KEYS := ["raidGems", "speedGems", "titanGems"], TOKEN_KEYS := ["raidTokens", "speedTokens"]   ; HUD 2.0 Stats / Home: all modes together
 FIGHT_STICKY := 15000    ; скільки ms після цього ще битися, якщо екран не розпізнано
 hudSeen    := false      ; this tick the game's AUTO button was on screen (= a fight, see FightHud)
@@ -413,6 +419,68 @@ if A_Args.Length && A_Args[1] = "fight"                 ; тест бою: ли�
 if A_Args.Length
     SetTimer(Start, -2000)
 
+; 08.12 (user): the raid reminder (tools\raid_notify.ahk) opens with the bot; it notifies only while the bot is not
+; farming and closes itself when the bot is closed. One copy: a reload (F3, watchdog) finds it running and leaves it alone.
+; 20.12: its toast, sent at 10:48 two seconds before F1, held the focus after a Roblox restart and the bot waited from
+; 10:59 to 16:59 (one raid in 6 h). Since then the reminder waits 30 s after it starts and checks the bot again just
+; before sending, and Tick takes the focus back from any notification (NotifHasFocus / NotifFocusTake).
+NotifierStart() {
+    dhw := A_DetectHiddenWindows, tmm := A_TitleMatchMode
+    DetectHiddenWindows true
+    SetTitleMatchMode 2
+    up := WinExist("\raid_notify.ahk ahk_class AutoHotkey")
+    DetectHiddenWindows dhw
+    SetTitleMatchMode tmm
+    if !up && FileExist(A_ScriptDir "\tools\raid_notify.ahk")
+        try Run('"' A_AhkPath '" "' A_ScriptDir '\tools\raid_notify.ahk"', A_ScriptDir "\tools")
+}
+if !UI_SHOTS
+    NotifierStart()
+
+NOTIF_FOCUS_WAIT := 60000      ; a Windows notification holding the focus this long: take it back
+
+; the foreground window is a Windows notification (toast popup or Action Center)
+NotifHasFocus() {
+    try {
+        fg := WinExist("A")
+        return fg && (WinGetProcessName(fg) = "ShellExperienceHost.exe" || WinGetTitle(fg) = "New notification")
+    }
+    return false
+}
+
+; Windows lets only the foreground process (or one that has just had input) set the foreground window, so WinActivate
+; fails against a notification. 1) join the input of the notification's thread, tap Alt (a key event lifts the lock) and
+; set Roblox as foreground; 2) still not: Esc closes the popup (the notification stays in the notification centre).
+NotifFocusTake() {
+    hwnd := WinExist(GAME)
+    if !hwnd
+        return false
+    who := WinTitleSafe()
+    fg := DllCall("GetForegroundWindow", "ptr")
+    fgT := DllCall("GetWindowThreadProcessId", "ptr", fg, "ptr", 0, "uint")
+    me := DllCall("GetCurrentThreadId", "uint")
+    att := fgT && fgT != me && DllCall("AttachThreadInput", "uint", me, "uint", fgT, "int", 1)
+    Send "{Alt down}{Alt up}"
+    DllCall("SetForegroundWindow", "ptr", hwnd)
+    DllCall("BringWindowToTop", "ptr", hwnd)
+    if att
+        DllCall("AttachThreadInput", "uint", me, "uint", fgT, "int", 0)
+    Sleep 300
+    if WinActive(GAME) {
+        Log("focus: taken back from a Windows notification (" who ")")
+        return true
+    }
+    if NotifHasFocus() {
+        Send "{Esc}"
+        Sleep 300
+        WinActivate GAME
+        Sleep 300
+    }
+    ok := WinActive(GAME) ? true : false
+    Log("focus: " (ok ? "taken back from a Windows notification after Esc" : "WARNING: could not take it back from a Windows notification") " (" who ")")
+    return ok
+}
+
 F1:: Start()
 F2:: Stop()
 F3:: RestartBot()
@@ -441,13 +509,14 @@ BossFight() => lastEntered = "raid" || lastEntered = "speed"
 IntOr0(v) => IsInteger(Trim(v)) ? Integer(Trim(v)) : 0
 
 Stat(name, n := 1) {
+    global progressAt := A_TickCount                      ; upstream 06.12: a finished run = progress (watch.ahk NoProgress)
     m := name = "raids" ? "raid" : name = "speedRuns" ? "speed" : name = "titanCleared" ? "titan" : name = "bossRuns" ? "bossrush" : ""
     if m != "" && safeStrikes.Has(m)                        ; Safe mode: a finished run = the mode works again, its problems are forgotten
         safeStrikes.Delete(m)
     today := FormatTime(, "yyyyMMdd")
     if IniRead(INI, "stats", "day", "") != today {
         IniWrite today, INI, "stats", "day"
-        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens", "titanRuns", "titanGems", "titanCleared", "bossRuns"]
+        for k in ["infRuns", "raids", "deaths", "raidGems", "raidTokens", "restarts", "speedRuns", "speedGems", "speedTokens", "titanRuns", "titanGems", "titanCleared", "bossRuns", "snow"]
             IniWrite 0, INI, "stats", k
     }
     IniWrite IntOr0(IniRead(INI, "stats", name, "0")) + n, INI, "stats", name
@@ -522,7 +591,11 @@ PollRewards() {
 
 ; Які нагороди читати з екрана результатів: [іконка, лічильник у статистиці, назва в лозі]
 LOOT := Map(
-    "raid", [["raid_gem_icon.png", "raidGems", "gems"], ["raid_token_icon.png", "raidTokens", "tokens"]])
+    "raid", [["raid_gem_icon.png", "raidGems", "gems"], ["raid_token_icon.png", "raidTokens", "tokens"]
+        , ["raid_snow_icon.png", "snow", "snowflakes"]])       ; upstream 08.12: Christmas 2026 raid (no gem card)
+; 08.12: the Christmas raid's cards (tokens, snowflakes, accessory / card) are not where the Divine cards are, and only some
+; of the LOOT icons are there at all: the icons are looked for in upstream's card area, a missing one is not an error
+LOOT_BOX := [800, 300, 1700, 560]
 
 ; Екран результатів ("REWARDS"): потрібні нагороди - наприкінці списку. Шукаємо кожну іконку, прокручуючи
 ; список донизу, і читаємо білу цифру під нею (ocr.ps1 -White лишає тільки білий текст).
@@ -535,16 +608,20 @@ ReadLoot(kind) {
     for it in LOOT[kind]
         if FileExist(IMGDIR it[1])
             todo.Push(it)
+    global runEndAt := A_TickCount                        ; upstream 06.12: the run is over - PLAY + AUTO in the lobby trusted only 15 s
+    read := 0, seen := Map()
     Loop 4 {                                             ; кілька спроб: іконка ще анімувалась або число не прочиталось
         if A_Index > 1
             Sleep 1200
         i := todo.Length
         while i >= 1 {
             it := todo[i]
-            if FindImg(it[1], &tx, &ty, 1200, 300, 1620, 480, "*110") {   ; іконки нагород мерехтять - допуск більший
+            if FindImg(it[1], &tx, &ty, LOOT_BOX[1], LOOT_BOX[2], LOOT_BOX[3], LOOT_BOX[4], "*110 *TransFF00FF")   ; іконки нагород мерехтять - допуск більший (08.12: + transparent FF00FF, raid_snow_icon / raid_token_icon_3 have it)
+                    && !LootTaken(seen, it[1], tx, ty) {
+                seen[it[1]] := [tx, ty]
                 n := ReadLootNumber(tx - 18, ty + 62)   ; число - під іконкою зліва
                 if n > 0 {
-                    Stat(it[2], n)
+                    Stat(it[2], n), read++
                     Log(RaidTitle() ": " it[3] " " n)
                     if it[2] = "raidTokens"
                         runTokens := 0, tokFromScreen := true   ; токени рейду вже пораховані з екрана - лічильник з бою не додаємо
@@ -555,9 +632,29 @@ ReadLoot(kind) {
         }
         if !todo.Length
             break
+        ; 08.12: a raid gives only some of the LOOT cards (Divine: no snowflakes, Christmas 2026: no gems). Once something was
+        ; read and the rest have not shown for 2 looks, they are not on this screen
+        if read && A_Index >= 2 {
+            all := true
+            for it in todo
+                if seen.Has(it[1])
+                    all := false
+            if all {
+                todo := []
+                break
+            }
+        }
     }
     for it in todo
         Log("  " it[3] ": could not read (icon not found or number not recognised)")
+}
+; 08.12: the loose *110 match could take one card's icon for another's (snowflake for gem): a card already matched by another
+; icon is not read twice
+LootTaken(seen, name, x, y) {
+    for n, p in seen
+        if n != name && Abs(p[1] - x) < 40 && Abs(p[2] - y) < 40
+            return true
+    return false
 }
 
 ; біла цифра під іконкою нагороди (92x30 px від лівого нижнього краю іконки)
@@ -872,6 +969,7 @@ Start() {
         return
     }
     pickFails := 0, pickFailHour := "", pickMissAt := 0, raidFallbackFor := ""
+    global progressAt := A_TickCount                      ; upstream 06.12: watch.ahk NoProgress counts from Start
     global brOff, brDue
     brOff := false, brDue := 0                            ; Boss Rush: a manual start tries it again (Replay off / no tickets)
     problemNote := "", problemNoted := Map()
@@ -1226,7 +1324,22 @@ Tick() {
             RestartRoblox(frozen, , 0)
             return
         }
-        GameGeometry()                                    ; the monitor (and its scale) may have changed
+        ; upstream 05.12 (player: Leave / Reconnect on screen, the bot waited for hours): the Reconnect window is looked for
+        ; every 30 s in every state. Not while ENEMIES LEFT was seen in the last 10 s (connected; no OCR pause mid-fight)
+        static dcAt := 0
+        if A_TickCount - dcAt > 30000 && A_TickCount - realFightAt > 10000 {
+            dcAt := A_TickCount
+            if Disconnected() {
+                RestartRoblox("connection lost (Reconnect window)", , RESTART_GAP_DC)
+                return
+            }
+        }
+        if (np := NoProgress()) != "" {                   ; upstream 06.12: watch.ahk - 25 min without a fight or a finished run
+            Log("STUCK: " np)
+            RestartRoblox(np, , 0)
+            return
+        }
+        GameGeometry()                                   ; the monitor (and its scale) may have changed
         ; 7.11 11:40: the user typed in VS Code over the game - Windows does not let a background program take the foreground,
         ; the bot read VS Code as "screen not recognised", pressed Esc and clicked "window crosses" into it for 12 min,
         ; restarted Roblox and missed the 11:45 raid. Roblox now stays on top while the bot runs (Stop clears it), and
@@ -1241,6 +1354,19 @@ Tick() {
             try DllCall("SwitchToThisWindow", "ptr", WinExist(GAME), "int", 1)
             Sleep 300
         }
+        ; 20.12: a Windows notification ("New notification", ShellExperienceHost) held the focus from 10:59 to 16:59 and
+        ; the two calls above could not take it back. A notification is not the user at work: after NOTIF_FOCUS_WAIT
+        ; the bot takes the focus back by force (NotifFocusTake), every 30 s while it lasts.
+        static notifSince := 0, notifTry := 0
+        if !WinActive(GAME) && NotifHasFocus() {
+            if !notifSince
+                notifSince := A_TickCount
+            if A_TickCount - notifSince >= NOTIF_FOCUS_WAIT && A_TickCount - notifTry >= 30000 {
+                notifTry := A_TickCount
+                NotifFocusTake()
+            }
+        } else
+            notifSince := 0
         static coveredLog := 0
         if !WinActive(GAME) {
             global unknownSince
@@ -1528,7 +1654,7 @@ Step() {
     ; "began" on that one tick (LobbyPlay needs 3), Titan became the goal, loadout 2 was set and PLAY pressed while queued.
     ; A NEW fight never starts from ENEMIES LEFT alone while PLAY shows and the AUTO button does not
     if inFight && !hudSeen && !fightSince && A_TickCount - lastFight >= FIGHT_STICKY
-            && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060)
+            && PlayImg(&px, &py)
         inFight := false
     ; 14.11 00:41: the same in another form (fight "began" while queued, loadout 2 and PLAY again). Queued in Group Finder and
     ; the raid not open yet (the last 10 min of the raid hour; the group teleport comes after the opening, SecOfHour() = 0):
@@ -1579,7 +1705,7 @@ Step() {
             Log("AUTO button on screen - not a Dimension run: taking it as " guess " (lastEntered was titan)")
             SetEntered(guess)
         }
-        if !hudSeen && (inFight || TitanHud() || titanArmed && DimRecorded()) && !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
+        if !hudSeen && (inFight || TitanHud() || titanArmed && DimRecorded()) && !PlayImg(&px, &py) {
             TitanRun(titanArmed != 0)
             return
         }
@@ -1613,7 +1739,8 @@ Step() {
     static lastRes := 0
     if !infLootDone && lastEntered = "raid" && A_TickCount - lastRes >= (inFight ? 1000 : 0) {
         lastRes := A_TickCount
-        if FindImg("raid_results.png", &x, &y, 300, 120, 900, 260) {
+        ; upstream 08.12: raid_results_l = the left half of the title - an "Auto sold 1 card" toast covers the right one
+        if FindImg("raid_results.png", &x, &y, 300, 120, 900, 260) || FindImg("raid_results_l.png", &x, &y, 300, 120, 900, 260) {
             infLootDone := true
             ReadLoot("raid")
             return
@@ -1653,7 +1780,7 @@ Step() {
         ; рейд скінчився (ENEMIES LEFT зник на 3+ s left) - знімаємо екран нагород у папку shots
         if !inFight && !raidShotDone && BossFight() && fightSince && A_TickCount - lastFight > 3000 {
             raidShotDone := true, raidEndSeen := true
-            Screenshot(lastEntered = "speed" ? "speed_end" : "raid_rewards")
+            Screenshot(lastEntered = "speed" ? "speed_end" : "raid_rewards"), RaidEndArm()
         }
         ; bossAuto: the game's Auto fights; no skills, combo, walks, turns, resets - only keep Auto on and wait for the end
         if cfg["bossAuto"] = "1" && BossFight() {
@@ -1675,7 +1802,9 @@ Step() {
             ; 13.11 18:53: the "RAID RESULTS" title did not match at 100% scale, gems and tokens were never read. The reward
             ; icons (loose *110 match, as in ReadLoot) are looked for directly once the Auto button has been gone for 2 s
             if !infLootDone && lastEntered = "raid" && autoBtnAt && A_TickCount - autoBtnAt > 2000
-                    && A_TickCount - fightSince > 60000 && FindImg("raid_gem_icon.png", &gx, &gy, 1200, 300, 1620, 480, "*110") {
+                    && A_TickCount - fightSince > 60000 && (FindImg("raid_gem_icon.png", &gx, &gy, 1200, 300, 1620, 480, "*110")
+                    || FindImg("raid_token_icon.png", &gx, &gy, LOOT_BOX[1], LOOT_BOX[2], LOOT_BOX[3], LOOT_BOX[4], "*110 *TransFF00FF")     ; 08.12: Christmas 2026 has
+                    || FindImg("raid_snow_icon.png", &gx, &gy, LOOT_BOX[1], LOOT_BOX[2], LOOT_BOX[3], LOOT_BOX[4], "*110 *TransFF00FF")) {  ; no gem card
                 infLootDone := true, raidEndSeen := true
                 Screenshot("raid_rewards")
                 ReadLoot("raid")
@@ -1685,7 +1814,7 @@ Step() {
             ; never ends in its first minute
             if !raidShotDone && autoBtnAt && A_TickCount - autoBtnAt > 3000 && A_TickCount - fightSince > 60000 {    ; the Auto button is gone: the end screen is up
                 raidShotDone := true, raidEndSeen := true
-                Screenshot(lastEntered = "speed" ? "speed_end" : "raid_end")
+                Screenshot(lastEntered = "speed" ? "speed_end" : "raid_end"), RaidEndArm()
             }
             ; 6.11 22:12: a Speed Raid boss (Shadow Yomiichi, 584M HP) ran 20+ min - the character kept dying - and would have
             ; run through the raid; a run has no exit but closing the game
@@ -1707,7 +1836,7 @@ Step() {
                 return
             ; upstream 14.11: the countdown at the start of a raid looks like Respawn - before Auto is on, keep pressing it
             if inFight && autoOnLogged && RespawnScreen()
-                SetStatus("death: waiting for respawn (Auto stays on)")
+                DeathWait()                                   ; upstream 05.12: over 3 min = not a death (Reconnect / stuck) - restart
             else {
                 if A_TickCount - fightSince > 500                 ; upstream 14.11 (players: "~15 s until Auto is pressed"): was 2 s
                     AutoEnsure()
@@ -2205,7 +2334,7 @@ Step() {
     ; 10.11 17:45: the tick began on the Group Finder teleport screen (no fight yet), the raid arena loaded during the tick and
     ; raid_mode.png matched its skill bar - the bot clicked "the RAID card" in the Divine raid and waited 60 s with Auto off.
     ; So the menu also needs the fight HUD (AUTO button) to be absent right now, not only at the start of the tick.
-    menuOk := !FindImg("play.png", &lx, &ly, 1500, 800, 1920, 1060) && !FightHud()
+    menuOk := !PlayImg(&lx, &ly) && !FightHud()
     static clockAt := 0
     if menuOk && cfg["raid"] = "1" && A_TickCount - clockAt > (raidCand >= 0 ? 4000 : 120000) && FindImg("raid_mode.png", &x, &y, 0, 860, SCR_W, 1000) {
         clockAt := A_TickCount
@@ -2256,6 +2385,12 @@ Step() {
             return
         }
         if goal != "raid" {                                               ; поза часом рейду у світ рейду не йдемо
+            ; upstream 06.12: the loading screen after a Boss Rush RETRY looks like the modes menu - three "DIMENSION not
+            ; visible" = a Safe mode problem, which closed the game mid Boss Rush
+            if lastEntered = "bossrush" && A_TickCount - lastFight < 30000 {
+                SetStatus("Boss Rush: the next run is loading")
+                return
+            }
             ; 14.11 00:26: waited here 2.5 min (upstream 0.4.0 fix: close the menu after 30 s and look again)
             static dimMissAt := 0
             if !dimMissAt || A_TickCount - dimMissAt > 120000
@@ -2292,7 +2427,7 @@ Step() {
         WaitLoaded()
         return
     }
-    if FindImg("play.png", &x, &y, 1500, 800, 1920, 1060) {               ; лише білі літери PLAY праворуч унизу (фон анімований)
+    if PlayImg(&x, &y) {               ; лише білі літери PLAY праворуч унизу (фон анімований)
         if goal = "raid" && GfWaiting() {                                 ; queued through Group Finder: PLAY would reopen the window
             ; 13.11 19:40: a false fight while queued made Titan the goal for a moment - loadout 2 was set and the raid would
             ; have been fought with it. The Bag does not touch the queue: the raid loadout is made sure while waiting
@@ -2478,6 +2613,7 @@ SpeedLeave() {
     if !infLootDone && A_TickCount - seenAt < 3000 || A_TickCount - pressAt < 4000
         return true                                       ; rewards are still being read / the click needs time to show
     pressAt := A_TickCount
+    global runEndAt := A_TickCount                        ; upstream 06.12: the run is over - PLAY + AUTO in the lobby trusted only 15 s
     Log("Speed Raid results: pressing LEAVE")
     SetStatus("Speed Raid results: pressing LEAVE")
     ClickXY(x + 90, y + 24)
@@ -2531,6 +2667,20 @@ SaveRegion(file, sx, sy, w, h) {
         return res
     }
     return -1
+}
+
+; upstream 0.4.6 (13.12, laptop players: "CPU sky-rockets with the bot"): one PLAY search costs 0.15-0.33 s of CPU (play.png
+; and play_2.png on a miss), and in a fight Step and the Dimension start asked for it on nearly every tick - one core busy.
+; Only a MISS is kept, for 0.6 s: a miss is the expensive case, and a kept hit could hold back the start of a run.
+; A hit is looked at again every time. Every PLAY search in the lobby box goes through here.
+PlayImg(&x, &y) {
+    static missAt := -100000
+    if A_TickCount - missAt <= 600
+        return (x := 0, y := 0, false)
+    if FindImg("play.png", &x, &y, 1500, 800, 1920, 1060)
+        return true
+    missAt := A_TickCount
+    return false
 }
 
 FindImg(name, &x, &y, x1 := 0, y1 := 0, x2 := SCR_W, y2 := SCR_H, opts := "") {
@@ -2616,7 +2766,7 @@ WaitLoaded() {
     t0 := A_TickCount
     Sleep 3000
     while A_TickCount - t0 < 60000 && running {
-        if FindImg("play.png", &x, &y, 1500, 800, 1920, 1060) {
+        if PlayImg(&x, &y) {
             Log("  lobby loaded in " Round((A_TickCount - t0) / 1000, 1) " s")
             Sleep 500                            ; дати інтерфейсу домалюватись
             return
@@ -2635,7 +2785,9 @@ WaitLoaded() {
 
 ; вікно обриву з'єднання Roblox: текст у центрі екрана містить Disconnected / Reconnect / Retry / Error Code
 Disconnected() {
+    hid := OwnHideOver(DISCONNECT_BOX)                    ; upstream 05.12: the bot's window over the centre hid the Reconnect window from the OCR
     txt := OcrRegion(DISCONNECT_BOX)
+    OwnShow(hid)
     if RegExMatch(txt, DISCONNECT_RE) {
         Log("  connection lost, on screen: " StrReplace(Trim(txt), "`n", " | "))
         return true
@@ -3203,9 +3355,15 @@ SpeedEnter(x, y) {
     if !InStr(OcrRegion(SPEED_TITLE_BOX), "Select")
         return SpeedFail("character list did not open")
     SetStatus("Speed Raid: looking for a free character")
+    static noFree := 0                                    ; upstream 0.4.6f (17.12): "no free characters" in a row
     if !PickSpeedChar(&cx, &cy) {
         wait := resetSec ? resetSec + 180 : 6 * 3600           ; until the weekly reset (+3 min), 6 h if it was not read
-        Log("  Speed Raid: no free characters (all played this week) - next try after the weekly reset in " Ceil(wait / 3600) " h")
+        ; upstream 0.4.6f: one miss of the list put Speed Raid off for 96+ h with free characters left - the first
+        ; "no free" tries again in 3 h, only the second in a row waits for the weekly reset
+        if ++noFree < 2
+            wait := Min(wait, 3 * 3600)
+        Log("  Speed Raid: no free characters (all played this week) - next try in " Ceil(wait / 3600) " h"
+            (noFree < 2 ? " (first miss, checking again)" : " (after the weekly reset)"))
         Screenshot("speed_chars")
         ClickXY(SPEED_CLOSE[1], SPEED_CLOSE[2])
         Sleep 1000
@@ -3244,7 +3402,7 @@ SpeedEnter(x, y) {
     }
     SetEntered("speed")
     SpeedLater(SPEED_EVERY)               ; запас, якщо кінець бою не побачимо; точний час - після перемоги (Step)
-    speedFails := 0
+    speedFails := 0, noFree := 0
     FlushRun()
     infLootDone := false, raidShotDone := false
     lastDmg := "", dmgChanged := A_TickCount, searchTurns := 0, sameReads := 0
@@ -3258,7 +3416,7 @@ SpeedEnter(x, y) {
     ; знову тисне Bag/PLAY посеред телепорту (28.10: loadout 2 "не вдалося" і 10 min без зміни)
     t0 := A_TickCount
     Sleep 3000
-    while A_TickCount - t0 < 40000 && running && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060)
+    while A_TickCount - t0 < 40000 && running && PlayImg(&px, &py)
         Sleep 500
     Sleep 2000
 }
@@ -3563,6 +3721,7 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
         return false
     lastRestart := A_TickCount
     raidWorldAt := 0, dimWinAt := 0
+    global progressAt := A_TickCount                      ; upstream 06.12: watch.ahk NoProgress counts from the restart
     SetStatus("restarting Roblox: " why)
     ; a raid cut off in the fight (freeze, lost connection) gave no tokens: the hour is not "done" - while the raid can
     ; still be created (RAID_WINDOW), the bot goes for a new one after the restart (user, 10.11).
@@ -3814,6 +3973,21 @@ SameColor(x, y, color, tol) {
     c := Integer(PixelGetColor(x, y))
     return Abs((c >> 16 & 0xFF) - (color >> 16 & 0xFF)) <= tol && Abs((c >> 8 & 0xFF) - (color >> 8 & 0xFF)) <= tol
         && Abs((c & 0xFF) - (color & 0xFF)) <= tol
+}
+
+; upstream 05.12 (player stuck 6 h on "death: waiting for respawn"): a respawn takes ~10 s - the same "death" for 3 min is
+; something else (a Reconnect window, a stuck screen): picture + Roblox restart
+DeathWait() {
+    static since := 0, last := 0
+    if A_TickCount - last > 5000                          ; a new death (the status was not shown in the last 5 s)
+        since := A_TickCount
+    last := A_TickCount
+    SetStatus("death: waiting for respawn (Auto stays on)")
+    if A_TickCount - since > 180000 {
+        since := A_TickCount
+        Screenshot("death_stuck")
+        RestartRoblox(Disconnected() ? "connection lost (Reconnect window)" : "death screen for 3 min", , RESTART_GAP_DC)
+    }
 }
 
 ; відлік "Respawn in N" угорі по центру: обабіч напису дві тонкі білі лінії на висоті y=85..86

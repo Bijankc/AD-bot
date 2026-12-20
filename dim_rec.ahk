@@ -407,7 +407,7 @@ PressAt(x, y) {
 }
 
 ; the lobby for sure (a lost run): PLAY with neither the fight HUD nor the AUTO button
-DimLobbyNow() => !TitanHud() && FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) && !RunButtonSeen()
+DimLobbyNow() => !TitanHud() && PlayImg(&px, &py) && !RunButtonSeen()
 
 ; When the recording starts. Extreme (the map differs every day, its HUD is not recognised): xdimWait s after Start / RETRY
 ; (upstream). The others: the first enemies + dimWait, after RETRY no earlier than dimRetryWait; enemies not seen ->

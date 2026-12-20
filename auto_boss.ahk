@@ -64,7 +64,7 @@ LobbyPlay() {
     if tickNo = lastTick
         return lastRes
     lastTick := tickNo
-    if hudSeen || !FindImg("play.png", &px, &py, 1500, 800, 1920, 1060) {
+    if hudSeen || !PlayImg(&px, &py) {
         streak := 0
         return lastRes := false
     }
@@ -231,11 +231,30 @@ AutoBtnByColour(strict := false) {
 ; Way out: the colours alone, seen for 10 min with no fight recognised, are not trusted any more (logged once) until they go
 ; away - a wrong colour hit outside a run must not stop the bot for ever.
 RunButtonSeen() {
-    static colSince := 0, distrust := false, lastCall := 0, lastRes := false
+    static colSince := 0, distrust := false, lastCall := 0, lastRes := false, bothSince := 0, playStuck := false
     if A_TickCount - lastCall < 200                       ; called 2-3 times per tick: one look per 0.2 s is enough
         return lastRes
     gap := A_TickCount - lastCall, lastCall := A_TickCount
-    if FightHud()                                         ; the pictures with the non-white check (white flashes)
+    pic := FightHud()                                     ; the pictures with the non-white check (white flashes)
+    ; upstream 05-06.12 (players stuck for hours after a raid): the lobby (PLAY) kept a blurred AUTO picture, or the pink
+    ; raid-world floor read as the AUTO colours, and the bot waited for the "run". PLAY with no ENEMIES LEFT for 15 s, together
+    ; with the button: right after results (runEndAt) or colours only = 15 s, the picture itself = 2 min -> the lobby. A false
+    ; PLAY inside a real run lasts seconds.
+    if PlayImg(&ppx, &ppy) && A_TickCount - realFightAt > 15000 {
+        if !bothSince
+            bothSince := A_TickCount
+        limit := pic && A_TickCount - runEndAt > 300000 ? 120000 : 15000
+        if A_TickCount - bothSince > limit {
+            if !playStuck {
+                playStuck := true
+                Log("WARNING: PLAY and the AUTO button (" (pic ? "picture" : "colours") ") seen together for " limit // 1000 " s - this is the lobby, not a run")
+                Screenshot("auto_play_stuck")
+            }
+            return lastRes := false
+        }
+    } else
+        bothSince := 0, playStuck := false
+    if pic
         return lastRes := true
     ; 14.11 15:17 (live): the Death Dimension Create window has the white "Friends Only" text over a dark panel right at the
     ; button's spot - letters + "all dark" passed as an OFF button, and the bot waited 10 min ("in a run") until the distrust

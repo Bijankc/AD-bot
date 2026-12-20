@@ -80,6 +80,15 @@ turns on in a Raid / Speed Raid fight.
   `dimension\extreme_<map>\`). They use the Titan goal; `TitanRun` hands them to `DimRecRun`. Giant stays on titan.ahk.
   `tools\Recorder2.ahk` records runs.
 - `rewards.ahk`: reward reading. `ocr.ps1`: Windows OCR server.
+- `tools\raid_notify.ahk` (8 Dec, user: join raids by hand while working, not AFK farming): clock-only reminder, no screen
+  reading or input. **Windows notifications only** (user: no popup, no alarm sound), sent by `tools\toast.ps1` as real toasts with the "reminder" scenario (stay until dismissed, kept in the notification centre, "Open Roblox" button = the `roblox://` server link), sent under AutoHotkey's app ID `AutoHotkey.AutoHotkey` ("AutoHotkey Dash": the entry the user can make a priority notification so it shows during games; PowerShell was not in that list). AHK `TrayTip` balloons were missed twice (gone in ~5 s, dropped while fullscreen). Log: `tools\raid_notify.log` with SHQueryUserNotificationState. Sent `[notify] lead` s (default 180) before
+  the opening and at the opening (create window 10 min); clicking one opens the server link. 14:45 on 8 Dec it fired but went unseen as a popup on the other monitor. Uses `raidOfs`, silent
+  while heartbeat.txt says the bot is farming. Started by RaidBot.ahk on load (`NotifierStart`); notifies only while the bot is open
+  and not farming. **20 Dec:** its 10:48 toast (sent 6 s before F1) held the focus after a Roblox restart ("New notification",
+  ShellExperienceHost) and the bot waited 6 h, one raid that day. Now: no send in the notifier's first 30 s, the heartbeat is
+  checked again 3 s before sending, the toast has High priority (user: must stay above the game), and `Tick` takes the focus
+  back from any notification after `NOTIF_FOCUS_WAIT` (60 s; `NotifFocusTake`: AttachThreadInput + Alt tap +
+  SetForegroundWindow, then Esc on the popup). Closes itself 30 s after no RaidBot.ahk window is left. Tray: Test, Pause 2 h, Exit. `raid_notify.ahk test` sends a test notification.
 - `device_check.ahk`: checks the window and image match, writes `device_check.txt` and `shots\device_check.png`.
 - `img/`: templates. `shots/`: screenshots named by time and reason, the first thing to look at when debugging.
 - `raid.log`: live log, lines start `dd.MM HH:mm:ss.mmm`. Older days go to `logs/`. Daily totals are in `raid.ini` `[stats]`.
@@ -199,6 +208,35 @@ turns on in a Raid / Speed Raid fight.
 - **Raid clock dropped digit:** OCR read "22:02" as "2:02" twice in 1.5 s and moved the raid to :24:57. A one-digit-minute
   reading never moves the clock now. In the raid world the Create list holds raids only: titan goal there with no Dimension
   found for 75 s restarts Roblox.
+
+## Upstream 0.4.5a-0.4.6i check (20 Dec, not yet run live)
+
+No new raids or modes upstream since 8 Dec (game note: the 8 Dec dash change can throw off recorded Dimension runs).
+Ported: Speed Raid "no free characters" retries in 3 h on the first miss (0.4.6f, `noFree`), and the PLAY miss cache
+(0.4.6, `PlayImg`: a miss kept 0.6 s; every lobby-box PLAY search goes through it). Already covered here: wrong Dimension
+card (`TitanCreate`), Infinity Create window as a fight (`RunButtonSeen` colours only in a run), stale Group Finder queue
+(`GF_FALLBACK`); our snowflake template reads (kept, not upstream's). **Not ported on purpose:** the "gate terminal"
+(`tools\gate_term.ahk`, hidden SIGNAL button after 50 h counted by the author's server; downloads and installs the author's
+"Arifureta" program with a licence key from `arifureta-license.adbot-stats.workers.dev`, then closes the bot), the stats
+upload and bot counter, subscribe check, Help reports, perf log line. This fork makes no network calls.
+
+## Christmas Update and upstream 0.4.3-0.4.5 hotfixes (8 Dec, not yet run live)
+
+- Game update 7 Dec 22:00: **Christmas 2026 Raid** (`xmas26`, user's `raidName` from 8 Dec) and **Christmas 2021 Raid** (`xmas21`),
+  LIMITED, LVL 15+, by name in Create and Group Finder. Xmas 26 gives **tokens + snowflakes, no gem card**. Upstream's
+  video-code lock (`GATE_HASH`) is not ported. Divine kept working through the update (night 7-8 Dec: 10 raids read).
+- Rewards: `ReadLoot` looks for the LOOT icons in `LOOT_BOX` [800,300,1700,560] (was 1200-1620) with `*110 *TransFF00FF`
+  (without Trans the FF00FF pixels of `raid_snow_icon` / `raid_token_icon_3` could never match), stops once the missing
+  cards have not shown for 2 looks, and `LootTaken` keeps one card from being read as two rewards. Stat `snow`.
+  `raid_results_l` (left half of the title; an "Auto sold" toast covers the right) plus our `_2`/`_3` crops. The direct icon
+  read after AUTO is gone also takes the token / snowflake icon. `RaidEndArm` saves 3 more `raid_end_more` shots when nothing
+  was read: cut 150% templates from them if the Christmas cards are missed.
+  Checked on the 8 Dec 07:53 Group Finder shot: gem / token found at the old spots, snowflake no false match.
+- Stability (upstream 5-6 Dec): Reconnect window OCR every 30 s in `Tick` (bot windows hidden for it, `OwnHideOver`),
+  `DeathWait` (same death 3 min = restart), `RunButtonSeen` PLAY + AUTO = lobby after 15 s (after results / colours only)
+  or 2 min (`runEndAt`), `NoProgress` (25 min with no fight and no finished run = restart, `progressAt`), freeze watch skips
+  the bot's own windows, Boss Rush loading after RETRY. Not ported: `GameOverBrowser` (restarts no longer open a browser),
+  the `dimRunAt` fix (no such code here), Subscribe card, video, music, stats upload, Silver theme, Recorder 0.4.4.
 
 ## Ported from upstream 0.4.3 hotfixes (5 Dec, not yet run live)
 

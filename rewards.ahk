@@ -42,6 +42,7 @@ RewardCards(kind) {
     if !CardFind(gemT, &gx, &gy)
         return false
     SetStatus("results: reading rewards")
+    global runEndAt := A_TickCount                        ; upstream 06.12: the run is over - PLAY + AUTO in the lobby trusted only 15 s
     ParkMouse()
     Sleep 1200                                           ; the cards are drawn one by one
     gems := 0, tokens := 0
@@ -67,4 +68,24 @@ RewardCards(kind) {
     Log(title ": gems " (gems ? gems : "?") ", tokens " (tokens ? tokens : "?")
         . (gems && tokens ? "" : " (a card or number was not found - see the shot)"))
     return true
+}
+
+; upstream 08.12: the Christmas 2026 raid ended on a screen the bot did not know. When a raid ends and no rewards were read,
+; the end screen is saved 3 more times, 1.5 s apart (shots\*_raid_end_more.png), to cut templates from (150% too)
+raidEndShots := 0
+RaidEndArm() {
+    global raidEndShots
+    if lastEntered != "raid"
+        return
+    raidEndShots := 0
+    SetTimer(RaidEndTick, 1500)
+}
+RaidEndTick() {
+    global raidEndShots
+    raidEndShots++
+    if infLootDone || lastEntered != "raid" || raidEndShots > 3 {
+        SetTimer(RaidEndTick, 0)
+        return
+    }
+    Screenshot("raid_end_more")
 }

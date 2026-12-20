@@ -24,7 +24,7 @@ SessDur(ms) {
     return (m // 60) "h " Format("{:02}", Mod(m, 60)) "m"
 }
 
-SessLogLine() => "RUN SUMMARY: raid " sess["raids"] " (gems " sess["raidGems"] ", tokens " sess["raidTokens"] ")"
+SessLogLine() => "RUN SUMMARY: raid " sess["raids"] " (gems " sess["raidGems"] ", tokens " sess["raidTokens"] (sess["snow"] ? ", snowflakes " sess["snow"] : "") ")"
     . ", speed " sess["speedRuns"] " (gems " sess["speedGems"] ", tokens " sess["speedTokens"] ")"
     . ", Infinity " sess["infRuns"] ", Dimension " sess["titanRuns"] " (cleared " sess["titanCleared"] ", gems " sess["titanGems"] ")"
     . ", Roblox restarts " sess["restarts"] ", session " SessDur(sessMs)
