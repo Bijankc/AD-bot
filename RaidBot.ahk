@@ -3715,6 +3715,41 @@ RobloxAgeMin() {
     return 0
 }
 
+; 20.12 (user: the fan is loud at night, even in Quiet mode): Roblox ran with no frame cap (FramerateCap -1) and graphics 10,
+; and the GPU rendered hundreds of frames a second in the lobby and menus. raid.ini [raid] robloxFps (e.g. 30) and
+; robloxQuality (1-10) are written into Roblox's own settings file before every launch (Roblox writes the file itself on
+; exit, so only while it is closed). 0 or missing = leave Roblox's value alone.
+RobloxSettingsApply() {
+    fps := 0, q := 0
+    try fps := Integer(Trim(IniRead(INI, "raid", "robloxFps", "0")))
+    try q := Integer(Trim(IniRead(INI, "raid", "robloxQuality", "0")))
+    if fps <= 0 && q <= 0
+        return
+    if ProcessExist("RobloxPlayerBeta.exe") {
+        Log("  Roblox settings: not written (Roblox still running)")
+        return
+    }
+    f := "", fTime := ""
+    Loop Files EnvGet("LOCALAPPDATA") "\Roblox\GlobalBasicSettings_*.xml"
+        if A_LoopFileTimeModified > fTime
+            f := A_LoopFileFullPath, fTime := A_LoopFileTimeModified
+    if f = ""
+        return
+    try {
+        t := FileRead(f, "UTF-8"), t0 := t, did := ""
+        if fps > 0 && RegExMatch(t, '<int name="FramerateCap">-?\d+</int>')
+            t := RegExReplace(t, '<int name="FramerateCap">-?\d+</int>', '<int name="FramerateCap">' fps '</int>'), did .= " fps cap " fps
+        if q > 0 && RegExMatch(t, '<token name="SavedQualityLevel">\d+</token>')
+            t := RegExReplace(t, '<token name="SavedQualityLevel">\d+</token>', '<token name="SavedQualityLevel">' Min(10, q) '</token>'), did .= " graphics " Min(10, q)
+        if t != t0 {
+            fo := FileOpen(f, "w", "UTF-8-RAW")               ; Roblox's file has no BOM
+            fo.Write(t), fo.Close()
+            Log("  Roblox settings set:" did)
+        }
+    } catch as e
+        Log("  Roblox settings: could not write " f " - " e.Message)
+}
+
 RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
     global lastRestart, fightSince, portraitSig, walkAt, noGameSince, lastFight, raidDoneKey, raidRetryHour, raidWorldAt, dimWinAt
     if mode = "auto" && A_TickCount - lastRestart < gap && lastRestart
@@ -3757,6 +3792,7 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
         Sleep 1000
     }
     Sleep 3000
+    RobloxSettingsApply()                                 ; Roblox is closed now: its settings file can be written
     ; спершу браузер (Join приватного сервера); не відкрилась гра за 60 с - запасний шлях roblox:// (публічний сервер)
     ok := false
     if stopped() {
