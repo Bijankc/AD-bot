@@ -266,6 +266,13 @@ RunButtonSeen() {
         colSince := 0, distrust := false
         return lastRes := false
     }
+    ; 20.12 (12 raids lost 13-19 Dec, every one the same): at :44 the bot opens the raid's Create window about a minute after
+    ; leaving Infinity, so ENEMIES LEFT was seen < 3 min ago and the colours above count; the window's white "Friends Only"
+    ; on its dark panel passed as the OFF button -> "raid: Auto, waiting for the end", Auto clicked for 13 min, restart at :57,
+    ; no raid. Upstream fd90dad (08.12) found it in the Infinite Mode window. The Create button on screen = a window, not a run.
+    ; (box from x 600: Create sits ~200 px right of the AUTO spot, upstream's 800 was measured at 100% only)
+    if FindImg("create_final.png", &cfx, &cfy, 600, 500, 1700, 1080)
+        return lastRes := false
     if A_TickCount - realFightAt < 60000 || !colSince || gap > 5000
         colSince := A_TickCount                           ; a fight is seen (or the first sighting / after a long pause): the colours are a real run
     if !distrust && A_TickCount - colSince > 600000 {

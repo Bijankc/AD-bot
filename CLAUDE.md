@@ -150,6 +150,11 @@ turns on in a Raid / Speed Raid fight.
   the camera out after 3 failed clicks. **Never send the mouse wheel in a fight.**
   Divine through Group Finder: Rewards 62 in 6:37 (solo 60 in 7:53). Gems and tokens were not read from the group raid's results.
 - The `menuOk` guard: mode cards count only while PLAY is dimmed, otherwise the lobby false-matches them.
+- **Raid Create window taken for a run (13-19 Dec, 12 raids lost, ~2 a day):** at :44 the raid's Create window opens about
+  a minute after leaving Infinity, so `realFightAt` < 3 min and `RunButtonSeen` trusted the AUTO colours; the white "Friends
+  Only" on the dark panel read as OFF -> "raid: Auto, waiting for the end", Auto clicks until :57, restart "raid time is over
+  and the bot is in the Create window". Fix 20 Dec: `create_final.png` on screen (box 600,500-1700,1080) = not a run.
+  Grep that restart line to confirm it is gone.
 - **12 Nov: text drawn slightly differently** (game or Roblox update). Letter edges shifted by sub-pixels: `create_tab`,
   `create_final` and `start` stopped matching (stuck on "screen not recognised" at the Dimension Join window), and the Titan
   `EnemiesSig` prints changed ("11" was 30,15,30,23,12, now 38,16,31,24,13), so every count read "?" and Hardcore lives went
