@@ -1603,6 +1603,8 @@ Step() {
     global fightSince, infDrop, portraitSig, walkAt, infLootDone, lastDmg, dmgChanged, searchTurns, raidShotDone, sameReads, learnLeft, comboSeen, lastCombo, lastComboCheck, camYaw, afterRespawn, wasDead, lastRespawnAt, farPress, lastSearch, lastAuto, autoOffAt
     global autoOffAt, charIdx, rewardRaw, rewardReads, rewardRepeat, rdChanges, rdResetNo5, rdResetCombo, lastNo5Reset, lastLoadoutWarn, no5Pending, raidEndSeen
     global raidWorldAt, dimWinAt
+    if SaverTap()                                         ; the game's Battery Saver screen covers a run that goes on: before any other check
+        return
     prevUnknown := unknownSince              ; скидається на кожному тіку, де екран розпізнано
     unknownSince := 0
     if !prevUnknown
@@ -2746,6 +2748,56 @@ Num(key, def) {
 ClickImg(name, x, y) {
     size := PngSize(IMGDIR name)
     ClickXY(x + size[1] // 2, y + size[2] // 2)
+}
+
+; 20.12 game update, upstream 0.4.6j: about 90 s into a run on Auto the game covers it with a black "Battery Saver" screen
+; ("RAID TIME LEFT / AUTO RUNNING / Tap anywhere to return to battle"). The bot took it for the end: 17 Infinity runs and 2 raids
+; cut at ~1:30 on 20-21.12, then Safe mode restarts.
+BatterySaver() {
+    for p in [[200, 400], [1720, 400], [200, 900], [1720, 900]] {   ; mostly black: 4 pixels first, the OCR only then
+        c := Integer(PixelGetColor(p[1], p[2]))
+        if (c >> 16 & 0xFF) > 20 || (c >> 8 & 0xFF) > 20 || (c & 0xFF) > 20
+            return false
+    }
+    static missAt := -100000                              ; a black loading screen passes the pixels: its OCR at most once a second
+    if A_TickCount - missAt < 1000
+        return false
+    if RegExMatch(OcrRegion([560, 270, 800, 100]), "i)battery|saver") || RegExMatch(OcrRegion([560, 910, 800, 80]), "i)return\s*to\s*battle")
+        return true
+    missAt := A_TickCount
+    return false
+}
+
+; true = the Battery Saver screen is up: tapped away (every 4 s at most), nothing else may act on this tick. The run goes on
+; behind it, so the "last seen" times of the fight and the Auto button are kept fresh (else 3 s without the button = raid end)
+SaverTap() {
+    global unknownSince, watchStep, lastFight, progressAt, autoSeen, autoBtnAt
+    static tapAt := -100000, taps := 0, logAt := -1000000
+    if !BatterySaver() {
+        if A_TickCount - tapAt > 10000
+            taps := 0
+        return false
+    }
+    unknownSince := 0, watchStep := 0, lastFight := A_TickCount, autoSeen := A_TickCount
+    if autoBtnAt
+        autoBtnAt := A_TickCount
+    SetStatus("Battery Saver screen - tapping it away")
+    if A_TickCount - tapAt < 4000
+        return true
+    if taps >= 15 {                                       ; a minute of taps did not clear it
+        taps := 0
+        Log("WARNING: the Battery Saver screen does not go away")
+        Screenshot("battery_saver_stuck")
+        RestartRoblox("the Battery Saver screen does not go away")
+        return true
+    }
+    progressAt := A_TickCount
+    if A_TickCount - logAt > 300000
+        logAt := A_TickCount, Log("Battery Saver screen (the game's Auto runs behind it) - tapping it away")
+    tapAt := A_TickCount, taps++
+    ClickXY(960, 560)
+    ParkMouse()
+    return true
 }
 
 ClickXY(cx, cy) {

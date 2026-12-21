@@ -163,6 +163,11 @@ turns on in a Raid / Speed Raid fight.
   Only" on the dark panel read as OFF -> "raid: Auto, waiting for the end", Auto clicks until :57, restart "raid time is over
   and the bot is in the Create window". Fix 20 Dec: `create_final.png` on screen (box 600,500-1700,1080) = not a run.
   Grep that restart line to confirm it is gone.
+- **Battery Saver screen (game update 20 Dec):** about 90 s into a run on Auto the game covers it with a black screen ("Battery
+  Saver", RAID TIME LEFT, AUTO RUNNING, "Tap anywhere to return to battle"); the run goes on behind it. The bot took it for
+  the end: 17 Infinity runs and 2 raids cut at ~1:30, then Safe mode restarts. 21 Dec: `SaverTap` (first check in `Step`,
+  from upstream 0.4.6j `BatterySaver`) taps it away, keeps `autoSeen` / `autoBtnAt` / `lastFight` fresh, restarts Roblox after
+  15 taps without effect. Checked on 100 saved shots (17 of 17, no false hit). Idea, not built: leave it up for a quiet fan.
 - **12 Nov: text drawn slightly differently** (game or Roblox update). Letter edges shifted by sub-pixels: `create_tab`,
   `create_final` and `start` stopped matching (stuck on "screen not recognised" at the Dimension Join window), and the Titan
   `EnemiesSig` prints changed ("11" was 30,15,30,23,12, now 38,16,31,24,13), so every count read "?" and Hardcore lives went
