@@ -19,6 +19,9 @@ check anything that stops matching.
   `RobloxSettingsApply` writes them into `%LOCALAPPDATA%\Roblox\GlobalBasicSettings_*.xml` before every launch in
   `RestartRoblox` (only while Roblox is closed: it rewrites the file on exit, and on every in-game settings change).
   Log line "Roblox settings set: ...". Low graphics may change what templates see: watch the first raid.
+  **21 Dec:** its first version threw ("time > empty string") between closing Roblox and the launch, so Roblox stayed closed
+  22:40-08:47 (61 failed restarts, no raids). The call is now in `try`: nothing optional in `RestartRoblox` may stop the
+  launch. Test new code by running the real function, not a copy of part of it (`//validate` does not catch runtime errors).
 
 ## Game modes
 

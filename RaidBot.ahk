@@ -3729,7 +3729,7 @@ RobloxSettingsApply() {
         Log("  Roblox settings: not written (Roblox still running)")
         return
     }
-    f := "", fTime := ""
+    f := "", fTime := 0                                   ; 21.12: was "" - "time > empty string" throws in AHK v2 (see the call)
     Loop Files EnvGet("LOCALAPPDATA") "\Roblox\GlobalBasicSettings_*.xml"
         if A_LoopFileTimeModified > fTime
             f := A_LoopFileFullPath, fTime := A_LoopFileTimeModified
@@ -3792,7 +3792,11 @@ RestartRoblox(why, mode := "auto", gap := RESTART_GAP) {
         Sleep 1000
     }
     Sleep 3000
-    RobloxSettingsApply()                                 ; Roblox is closed now: its settings file can be written
+    ; Roblox is closed now: its settings file can be written. 21.12: an error in here ended every restart before the launch,
+    ; Roblox stayed closed from 22:40 to 08:47 - optional work must never stop the launch
+    try RobloxSettingsApply()
+    catch as e
+        Log("  Roblox settings: skipped - " e.Message)
     ; спершу браузер (Join приватного сервера); не відкрилась гра за 60 с - запасний шлях roblox:// (публічний сервер)
     ok := false
     if stopped() {
