@@ -3716,7 +3716,7 @@ RobloxAgeMin() {
 }
 
 ; 20.12 (user: the fan is loud at night, even in Quiet mode): Roblox ran with no frame cap (FramerateCap -1) and graphics 10,
-; and the GPU rendered hundreds of frames a second in the lobby and menus. raid.ini [raid] robloxFps (e.g. 30) and
+; and the GPU rendered hundreds of frames a second in the lobby and menus. raid.ini [raid] robloxFps (60: the lowest the in-game menu offers here, user 21.12) and
 ; robloxQuality (1-10) are written into Roblox's own settings file before every launch (Roblox writes the file itself on
 ; exit, so only while it is closed). 0 or missing = leave Roblox's value alone.
 RobloxSettingsApply() {

@@ -15,7 +15,7 @@ check anything that stops matching.
 - The private server link is in `raid.ini` as `serverLink`. `raid.ini` is gitignored; never commit the link. The fork is public.
 - `raid.ini` is UTF-16 (IniWrite), so plain `grep` finds nothing in it. Read it with PowerShell `Get-Content`.
 - **Fan noise (20 Dec, user hears it at night):** Roblox, not the bot, is the load (131% of a core and ~21% GPU vs the bot's
-  14%). Roblox had no frame cap (`FramerateCap -1`) and graphics 10. `raid.ini` `robloxFps=30`, `robloxQuality=1`:
+  14%). Roblox had no frame cap (`FramerateCap -1`) and graphics 10. `raid.ini` `robloxFps=60` (the in-game menu has no 30, user 21 Dec), `robloxQuality=1`:
   `RobloxSettingsApply` writes them into `%LOCALAPPDATA%\Roblox\GlobalBasicSettings_*.xml` before every launch in
   `RestartRoblox` (only while Roblox is closed: it rewrites the file on exit, and on every in-game settings change).
   Log line "Roblox settings set: ...". Low graphics may change what templates see: watch the first raid.
